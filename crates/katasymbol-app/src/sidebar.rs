@@ -142,8 +142,11 @@ impl App {
             return;
         }
         let d = &mut self.design;
-        crate::keyboard::text_edit(ui, "label-text", &mut d.label.text, true, "Text eingeben … (Enter für neue Zeile)", |t| {
-            egui::TextEdit::multiline(t).font(egui::FontId::proportional(17.0)).desired_rows(1).desired_width(f32::INFINITY)
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(I_PENCIL).size(16.0)).on_hover_text("Text des Etiketts – antippen zum Ändern");
+            crate::keyboard::text_edit(ui, "label-text", &mut d.label.text, true, "Text eingeben … (Enter für neue Zeile)", |t| {
+                egui::TextEdit::multiline(t).font(egui::FontId::proportional(17.0)).desired_rows(1).desired_width(f32::INFINITY)
+            });
         });
         ui.add_space(4.0);
         let row = |ui: &mut egui::Ui, name: &str| {

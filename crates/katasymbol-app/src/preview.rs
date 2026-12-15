@@ -17,15 +17,24 @@ impl App {
         }
         ui.horizontal(|ui| {
             ui.label(RichText::new("Zoom").strong());
-            for (z, name, tip) in [(1.0, "Ganz", "Ganzes Etikett zeigen"), (2.0, "2×", "Doppelt so groß – zum Lesen seitlich schieben"), (4.0, "4×", "Vierfach – zum Lesen seitlich schieben")] {
-                if ui.add(egui::Button::new(name).selected(self.zoom == z)).on_hover_text(tip).clicked() {
-                    self.zoom = z;
-                }
-            }
+            // Far left = whole label; to the right it grows and scrolls sideways.
+            ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(80.0);
+            ui.add(egui::Slider::new(&mut self.zoom, 1.0..=8.0).step_by(0.25).custom_formatter(|v, _| {
+                if v <= 1.0 { "Ganz".to_string() } else { format!("{v:.1}×").replace('.', ",") }
+            }))
+            .on_hover_text("Ganz links: ganzes Etikett. Nach rechts größer – dann seitlich schieben.");
         });
         // The label, then right under it the text and its most used settings.
-        let avail = egui::vec2(ui.available_width(), if self.narrow { 150.0 } else { (ui.available_height() - 230.0).clamp(150.0, 320.0) });
-        egui::ScrollArea::horizontal().id_salt("label-scroll").auto_shrink([false, true]).show(ui, |ui| self.label_view(ui, avail));
+        let avail = egui::vec2(ui.available_width(), if self.narrow { 125.0 } else { (ui.available_height() - 230.0).clamp(150.0, 320.0) });
+        let mut out = egui::ScrollArea::horizontal().id_salt("label-scroll").auto_shrink([false, true]).show(ui, |ui| self.label_view(ui, avail));
+        // After typing or zooming, show the middle of the label again.
+        let key = format!("{}|{}|{}|{}", self.design.label.text, self.zoom, self.design.label.length, self.design.auto_length);
+        if key != self.view_key {
+            self.view_key = key;
+            out.state.offset.x = ((out.content_size.x - out.inner_rect.width()) / 2.0).max(0.0);
+            out.state.store(ui.ctx(), out.id);
+            ui.ctx().request_repaint();
+        }
         self.quick_controls(ui);
         if self.narrow {
             ui.separator();
@@ -126,7 +135,7 @@ impl App {
         let label_size = vec2(len_mm * scale, label_w_mm * scale);
 
         let width = avail.x.max(label_size.x + 70.0);
-        let (area, _) = ui.allocate_exact_size(vec2(width, avail.y.max(label_size.y + 110.0)), Sense::hover());
+        let (area, _) = ui.allocate_exact_size(vec2(width, avail.y.max(label_size.y + if self.narrow { 80.0 } else { 110.0 })), Sense::hover());
         let top = area.min.y + 34.0;
         let left = (area.center().x - label_size.x / 2.0).max(area.min.x + 10.0);
         let label = Rect::from_min_size(pos2(left, top), label_size);
@@ -192,7 +201,8 @@ impl App {
         self.ruler(&p, &v, label, scale, len_mm);
         self.drag_handle(ui, label, scale, len_mm);
 
-        // Details under the ruler.
+        // Details under the ruler (not on phones: room is short there).
+        if !self.narrow {
         p.text(
             pos2(label.min.x, label.max.y + 48.0),
             egui::Align2::LEFT_TOP,
@@ -206,6 +216,7 @@ impl App {
             egui::FontId::proportional(11.5),
             v.weak_text_color(),
         );
+        }
     }
 
     fn ruler(&self, p: &egui::Painter, v: &egui::Visuals, label: Rect, scale: f32, len_mm: f32) {

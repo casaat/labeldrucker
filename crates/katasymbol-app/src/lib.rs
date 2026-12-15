@@ -228,6 +228,9 @@ pub struct App {
     drag: Option<(f32, f32, f32)>,
     /// Preview magnification over "whole label fits": 1, 2 or 4.
     zoom: f32,
+    /// Text, zoom and length last shown: when they change, the zoomed
+    /// label is scrolled back to its middle.
+    view_key: String,
     addr: String,
     density: u8,
     copies: u32,
@@ -332,6 +335,7 @@ impl App {
             file_rx: None,
             drag: None,
             zoom: 1.0,
+            view_key: String::new(),
             addr,
             density: saved.density.clamp(1, 7),
             copies: saved.copies.clamp(1, 99),
