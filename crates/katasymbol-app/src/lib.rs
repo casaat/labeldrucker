@@ -104,6 +104,10 @@ pub struct Design {
     pub image_id: Option<u32>,
     /// Length follows the content.
     pub auto_length: bool,
+    /// Variable fonts: weight 100–900 (0 = from `bold`).
+    pub weight: f32,
+    /// Variable fonts: width, e.g. 75 = condensed (0 = the font's own).
+    pub stretch: f32,
 }
 
 impl Default for Design {
@@ -116,6 +120,8 @@ impl Default for Design {
             italic: false,
             image_id: None,
             auto_length: false,
+            weight: 0.0,
+            stretch: 0.0,
         }
     }
 }
@@ -151,6 +157,9 @@ pub const MIN_MM: f32 = 10.0;
 /// Settings key of the picture library (apart from the rest, which is
 /// saved more often and stays small).
 const LIBRARY_KEY: &str = "images";
+const FONTS_KEY: &str = "fonts";
+/// Family, bold, italic, weight and width (as bits) of the loaded font.
+type FontKey = (String, bool, bool, u32, u32);
 /// Length of the frame-gallery thumbnails, dots.
 pub const THUMB_LEN: usize = 240;
 pub const MAX_MM: f32 = 200.0;
@@ -202,7 +211,13 @@ pub struct App {
     font_failed: std::collections::HashSet<&'static str>,
     font_tx: std::sync::mpsc::Sender<(&'static str, Result<Vec<u8>, String>)>,
     font_rx: Receiver<(&'static str, Result<Vec<u8>, String>)>,
-    font: Option<((String, bool, bool), FontVec)>,
+    font: Option<(FontKey, FontVec)>,
+    /// Font files the user opened (kept with the settings).
+    pub user_fonts: Vec<library::UserFont>,
+    font_file_rx: Option<Receiver<Option<(String, Vec<u8>)>>>,
+    /// Font overview: sample pictures by family (and what they show).
+    pub font_thumbs: std::collections::HashMap<String, Option<TextureHandle>>,
+    pub font_thumbs_key: String,
     icon_font: FontRef<'static>,
     /// The user's own pictures.
     pub library: Library,
@@ -300,6 +315,13 @@ impl App {
             cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default()
         };
         let library: Library = cc.storage.and_then(|s| eframe::get_value(s, LIBRARY_KEY)).unwrap_or_default();
+        let user_fonts: Vec<library::UserFont> = cc.storage.and_then(|s| eframe::get_value(s, FONTS_KEY)).unwrap_or_default();
+        let mut fonts = fonts;
+        for f in &user_fonts {
+            if let Some(data) = f.data() {
+                fonts.add_custom(data);
+            }
+        }
         let mut design = saved.design;
         if !fonts.has(&design.family) {
             design.family = fonts.default_family();
@@ -315,6 +337,10 @@ impl App {
             font_tx,
             font_rx,
             font: None,
+            user_fonts,
+            font_file_rx: None,
+            font_thumbs: Default::default(),
+            font_thumbs_key: String::new(),
             icon_font: icons::font(),
             library,
             tex_rev: 0,
@@ -356,9 +382,10 @@ impl App {
     }
 
     fn ensure_font(&mut self) -> bool {
-        let key = (self.design.family.clone(), self.design.bold, self.design.italic);
+        let d = &self.design;
+        let key = (d.family.clone(), d.bold, d.italic, d.weight.to_bits(), d.stretch.to_bits());
         if self.font.as_ref().map(|(k, _)| k) != Some(&key) {
-            self.font = self.fonts.load(&key.0, key.1, key.2).map(|f| (key, f));
+            self.font = self.fonts.load_with(&d.family, d.bold, d.italic, d.weight, d.stretch).map(|f| (key, f));
         }
         self.font.is_some()
     }
@@ -547,6 +574,50 @@ impl App {
         }
     }
 
+    /// Ask for a font file (.ttf/.otf); it is added and chosen.
+    pub fn pick_font(&mut self, ctx: &egui::Context) {
+        let (tx, rx) = std::sync::mpsc::channel::<Option<(String, Vec<u8>)>>();
+        let dialog = rfd::AsyncFileDialog::new().set_title("Schrift wählen").add_filter("Schriften", &["ttf", "otf", "ttc"]);
+        let ctx = ctx.clone();
+        let task = async move {
+            let file = match dialog.pick_file().await {
+                Some(f) => Some((f.file_name(), f.read().await)),
+                None => None,
+            };
+            let _ = tx.send(file);
+            ctx.request_repaint();
+        };
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(task);
+        #[cfg(not(target_arch = "wasm32"))]
+        std::thread::spawn(move || pollster::block_on(task));
+        self.font_file_rx = Some(rx);
+    }
+
+    fn open_font(&mut self, name: String, data: Vec<u8>) {
+        let entry = library::UserFont::new(&name, &data);
+        let used: usize = self.user_fonts.iter().map(|f| f.size()).sum();
+        let Some(family) = self.fonts.add_custom(data) else {
+            self.message = Some((format!("{name}: keine lesbare Schrift"), true));
+            return;
+        };
+        if self.user_fonts.iter().all(|f| f.name != entry.name) {
+            if used + entry.size() > library::MAX_FONT_BYTES {
+                self.message = Some((format!("„{family}“ geladen – zum Behalten ist kein Platz mehr (erst eine eigene Schrift löschen)."), true));
+            } else {
+                self.user_fonts.push(entry);
+                self.message = Some((format!("Schrift „{family}“ geladen und gespeichert."), false));
+            }
+        }
+        self.design.family = family;
+        self.font_thumbs_key.clear();
+    }
+
+    /// Forget the user's font file `name` (it stays usable until restart).
+    pub fn delete_font(&mut self, name: &str) {
+        self.user_fonts.retain(|f| f.name != name);
+    }
+
     /// Ask for a picture file; it lands in the library and goes to `target`.
     pub fn pick_image(&mut self, ctx: &egui::Context, target: Target) {
         let (tx, rx) = std::sync::mpsc::channel::<Option<ImageFile>>();
@@ -629,6 +700,15 @@ impl App {
             self.font = None;
             self.rendered = None;
             self.thumbs_key = None;
+            self.font_thumbs_key.clear();
+        }
+        if let Some(rx) = &self.font_file_rx
+            && let Ok(file) = rx.try_recv()
+        {
+            self.font_file_rx = None;
+            if let Some((name, data)) = file {
+                self.open_font(name, data);
+            }
         }
         if let Some((rx, target)) = &self.file_rx
             && let Ok(file) = rx.try_recv()
@@ -1142,5 +1222,6 @@ impl eframe::App for App {
         };
         eframe::set_value(storage, eframe::APP_KEY, &saved);
         eframe::set_value(storage, LIBRARY_KEY, &self.library);
+        eframe::set_value(storage, FONTS_KEY, &self.user_fonts);
     }
 }

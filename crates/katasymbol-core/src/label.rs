@@ -34,6 +34,9 @@ pub struct Label {
     pub align: Align,
     /// Top, middle or bottom of the text area.
     pub valign: VAlign,
+    /// Text turned upright: 0 = along the tape, 90 = reading upwards,
+    /// 270 = reading downwards.
+    pub rotate: u16,
     /// Fixed font size in dots; `None` fits the text to the space.
     pub size_px: Option<f32>,
     pub icon_left: Option<char>,
@@ -67,6 +70,7 @@ impl Default for Label {
             text: String::new(),
             align: Align::Center,
             valign: VAlign::Center,
+            rotate: 0,
             size_px: None,
             icon_left: None,
             icon_right: None,
@@ -196,6 +200,27 @@ impl Label {
                 };
                 c.picture(p, l.body, align);
             }
+            None if !self.text.trim().is_empty() && matches!(self.rotate, 90 | 270) => {
+                // Lay the text out in a box turned by 90°, then turn it in.
+                let b = l.body;
+                let (tw, th) = (b.h().max(1.0) as usize, b.w().max(1.0) as usize);
+                let mut t = Canvas::new(tw, th);
+                text::draw_v(&mut t, font, &self.text, Rect::new(0.0, 0.0, tw as f32, th as f32), self.size_px, self.align, self.valign);
+                let (x0, y0, x1, y1) = (b.x0.round() as i32, b.y0.round() as i32, b.x1.round() as i32, b.y1.round() as i32);
+                for ty in 0..th {
+                    for tx in 0..tw {
+                        let v = t.get(tx, ty);
+                        if v > 0.0 {
+                            let (x, y) = if self.rotate == 90 {
+                                (x0 + ty as i32, y1 - 1 - tx as i32)
+                            } else {
+                                (x1 - 1 - ty as i32, y0 + tx as i32)
+                            };
+                            c.add(x, y, v);
+                        }
+                    }
+                }
+            }
             None if !self.text.trim().is_empty() => {
                 text::draw_v(&mut c, font, &self.text, l.body, self.size_px, self.align, self.valign);
             }
@@ -222,6 +247,11 @@ impl Label {
             Some(p) if p.height > 0 => p.width as f32 * l.body.h() / p.height as f32,
             Some(_) => 0.0,
             None if self.text.trim().is_empty() => 0.0,
+            None if matches!(self.rotate, 90 | 270) => {
+                // Upright: the line runs across the tape, its height along it.
+                let size = self.size_px.unwrap_or_else(|| text::fit_size(font, &self.text, l.body.h(), f32::MAX / 4.0));
+                text::measure(font, &self.text, size).1
+            }
             None => {
                 let size = self.size_px.unwrap_or_else(|| text::fit_size(font, &self.text, f32::MAX / 4.0, l.body.h()));
                 text::measure(font, &self.text, size).0
@@ -338,5 +368,23 @@ mod tests {
         let rows: Vec<usize> = (0..c.height).filter(|&y| (0..c.width).any(|x| c.get(x, y) >= 0.5)).collect();
         let (lo, hi) = (*rows.first().unwrap(), *rows.last().unwrap());
         assert!((hi - lo) as f32 > 0.46 * 96.0 * 0.85, "capitals {lo}..{hi} do not fill 0..44");
+    }
+
+    #[test]
+    fn upright_text_turns_and_fits() {
+        let Some(font) = font() else { return };
+        let icon_font = icons::font();
+        for rot in [90u16, 270] {
+            let mut label = Label { text: "AB".into(), rotate: rot, ..Label::default() };
+            label.length = label.natural_length(&font, &icon_font, None);
+            let c = label.canvas(&font, &icon_font, None);
+            let ink: Vec<(usize, usize)> = (0..c.height).flat_map(|y| (0..c.width).map(move |x| (x, y))).filter(|&(x, y)| c.get(x, y) >= 0.5).collect();
+            assert!(!ink.is_empty(), "nothing drawn at {rot}");
+            let h = ink.iter().map(|p| p.1).max().unwrap() - ink.iter().map(|p| p.1).min().unwrap();
+            let w = ink.iter().map(|p| p.0).max().unwrap() - ink.iter().map(|p| p.0).min().unwrap();
+            // "AB" upright: taller (across the tape) than wide (along it).
+            assert!(h > w, "{rot}: {w}x{h}");
+            assert!(label.length < 200, "{rot}: length {}", label.length);
+        }
     }
 }

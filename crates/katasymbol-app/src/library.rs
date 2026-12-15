@@ -23,6 +23,30 @@ pub struct UserImage {
     pub dither: bool,
 }
 
+/// Room for the user's own font files in the settings.
+pub const MAX_FONT_BYTES: usize = 1_600_000;
+
+/// A font file the user opened, kept (base64) so it is there next time.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct UserFont {
+    /// File name.
+    pub name: String,
+    data: String,
+}
+
+impl UserFont {
+    pub fn new(name: &str, data: &[u8]) -> Self {
+        Self { name: name.to_owned(), data: B64.encode(data) }
+    }
+    pub fn data(&self) -> Option<Vec<u8>> {
+        B64.decode(&self.data).ok()
+    }
+    /// Room taken in the settings.
+    pub fn size(&self) -> usize {
+        self.data.len()
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Library {

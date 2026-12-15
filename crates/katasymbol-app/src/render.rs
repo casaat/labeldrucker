@@ -111,7 +111,37 @@ impl Fonts {
         self.families.iter().any(|f| f == family)
     }
 
+    /// A font file the user opened: added for this run; returns its family.
+    pub fn add_custom(&mut self, data: Vec<u8>) -> Option<String> {
+        let before = self.db.len();
+        self.db.load_font_data(data);
+        let family = self.db.faces().skip(before).find_map(|f| f.families.first().map(|(n, _)| n.clone()))?;
+        if !self.has(&family) {
+            self.families.push(family.clone());
+            self.families.sort_by_key(|f| f.to_lowercase());
+        }
+        Some(family)
+    }
+
     pub fn load(&self, family: &str, bold: bool, italic: bool) -> Option<FontVec> {
+        self.load_with(family, bold, italic, 0.0, 0.0)
+    }
+
+    /// [`Self::load`] with a weight (100–900, 0 = from `bold`) and a width
+    /// (e.g. 75 = condensed, 0 = the font's own) for variable fonts.
+    pub fn load_with(&self, family: &str, bold: bool, italic: bool, wght: f32, wdth: f32) -> Option<FontVec> {
+        let mut font = self.load_plain(family, bold, italic)?;
+        let axes = font.variations();
+        if wght > 0.0 && axes.iter().any(|a| &a.tag == b"wght") {
+            font.set_variation(b"wght", wght);
+        }
+        if wdth > 0.0 && axes.iter().any(|a| &a.tag == b"wdth") {
+            font.set_variation(b"wdth", wdth);
+        }
+        Some(font)
+    }
+
+    fn load_plain(&self, family: &str, bold: bool, italic: bool) -> Option<FontVec> {
         let weight = if bold { fontdb::Weight::BOLD } else { fontdb::Weight::NORMAL };
         let style = if italic { fontdb::Style::Italic } else { fontdb::Style::Normal };
         let id = self.db.query(&fontdb::Query {

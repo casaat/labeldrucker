@@ -62,7 +62,10 @@ impl App {
     /// All design sections for the current content type.
     pub fn sections(&mut self, ui: &mut egui::Ui) {
         match self.design.mode {
-            Mode::Text => self.text_section(ui),
+            Mode::Text => {
+                self.text_section(ui);
+                self.fonts_section(ui);
+            }
             Mode::Image => self.image_section(ui),
             Mode::Test => {
                 ui.add_space(8.0);
@@ -195,6 +198,105 @@ impl App {
                     d.label.valign = v;
                 }
             }
+        });
+        ui.horizontal(|ui| {
+            row(ui, "Drehung");
+            for (r, name, tip) in [
+                (0u16, "Quer".to_string(), "Text längs des Bands"),
+                (90, format!("Hoch {I_ARROW_UP}"), "Hochkant, von unten nach oben zu lesen"),
+                (270, format!("Hoch {I_ARROW_DOWN}"), "Hochkant, von oben nach unten zu lesen"),
+            ] {
+                if ui.add(egui::Button::new(name).selected(d.label.rotate == r)).on_hover_text(tip).clicked() {
+                    d.label.rotate = r;
+                }
+            }
+        });
+    }
+
+    /// Font files of one's own, width and weight of variable fonts, and an
+    /// overview of all fonts showing the label's own text.
+    fn fonts_section(&mut self, ui: &mut egui::Ui) {
+        section(ui, I_FONT, "Schriften", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(format!("{I_PLUS}  Schrift laden …")).on_hover_text("Eine .ttf- oder .otf-Datei öffnen, z. B. bahnschrift.ttf vom PC").clicked() {
+                    self.pick_font(ui.ctx());
+                }
+                let mut gone = None;
+                for f in &self.user_fonts {
+                    let stem = f.name.rsplit_once('.').map_or(f.name.as_str(), |(s, _)| s);
+                    if ui.small_button(format!("{stem}  {I_TIMES}")).on_hover_text("Diese eigene Schrift nicht mehr speichern").clicked() {
+                        gone = Some(f.name.clone());
+                    }
+                }
+                if let Some(n) = gone {
+                    self.delete_font(&n);
+                }
+            });
+
+            // Variable fonts (e.g. Bahnschrift): width and weight sliders.
+            let axes = self.font.as_ref().map(|(_, f)| katasymbol_core::text::VariableFont::variations(f)).unwrap_or_default();
+            let d = &mut self.design;
+            for (tag, name, tip) in [(b"wdth", "Breite", "Schmaler = kürzere Wörter"), (b"wght", "Stärke", "Strichstärke")] {
+                if let Some(a) = axes.iter().find(|a| &a.tag == tag) {
+                    let v = if tag == b"wdth" { &mut d.stretch } else { &mut d.weight };
+                    let mut x = if *v > 0.0 { *v } else { a.default_value };
+                    ui.horizontal(|ui| {
+                        ui.add_sized([62.0, 24.0], egui::Label::new(RichText::new(name).strong()));
+                        if ui.add(egui::Slider::new(&mut x, a.min_value..=a.max_value).step_by(1.0)).on_hover_text(tip).changed() {
+                            *v = x;
+                        }
+                        if *v > 0.0 && ui.small_button(I_UNDO).on_hover_text("Wie in der Schrift vorgesehen").clicked() {
+                            *v = 0.0;
+                        }
+                    });
+                }
+            }
+
+            // Overview: every font with the label's text (first line).
+            let sample: String = {
+                let t = d.label.text.lines().next().unwrap_or("").trim();
+                let t = if t.is_empty() { "Abc 123" } else { t };
+                t.chars().take(24).collect()
+            };
+            let key = format!("{sample}|{}|{}", d.bold, self.fonts.families.len());
+            if self.font_thumbs_key != key {
+                self.font_thumbs_key = key;
+                self.font_thumbs.clear();
+            }
+            ui.label(RichText::new("Übersicht – antippen zum Auswählen").weak());
+            egui::ScrollArea::vertical().id_salt("font-overview").max_height(320.0).show(ui, |ui| {
+                let mut made = 0;
+                let families = self.fonts.families.clone();
+                for fam in families.iter().take(120) {
+                    if !self.font_thumbs.contains_key(fam) {
+                        if made >= 6 {
+                            ui.ctx().request_repaint();
+                            continue;
+                        }
+                        made += 1;
+                        let tex = self.fonts.load(fam, self.design.bold, false).map(|font| {
+                            let (w, h) = (300, 40);
+                            let gray = katasymbol_core::text::render(&font, &sample, w, h, None);
+                            let img = egui::ColorImage::from_gray([w, h], &gray);
+                            ui.ctx().load_texture(format!("font-{fam}"), img, egui::TextureOptions::LINEAR)
+                        });
+                        self.font_thumbs.insert(fam.clone(), tex);
+                    }
+                    let on = self.design.family == *fam;
+                    let clicked = match self.font_thumbs.get(fam) {
+                        Some(Some(tex)) => {
+                            let r = ui.add(egui::Button::image(egui::Image::new(tex).fit_to_exact_size(egui::vec2(225.0, 30.0))).selected(on));
+                            ui.label(RichText::new(fam).small().weak());
+                            r.clicked()
+                        }
+                        // Not loaded yet (extra fonts in the browser come on first use).
+                        _ => ui.add(egui::Button::new(format!("{fam}  {I_DOWNLOAD}")).selected(on)).on_hover_text("Wird beim Auswählen geladen").clicked(),
+                    };
+                    if clicked {
+                        self.design.family = fam.clone();
+                    }
+                }
+            });
         });
     }
 
