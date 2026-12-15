@@ -28,6 +28,21 @@ pub fn text_edit<'t>(
     ui.add(make(text).hint_text(hint))
 }
 
+/// In the browser: an invisible text field over `rect` (the label preview),
+/// so tapping the label opens the keyboard and typing changes `text` right
+/// there. Returns whether that field has the keyboard. Elsewhere: nothing.
+pub fn direct_input(ui: &mut egui::Ui, key: &'static str, text: &mut String, rect: egui::Rect) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        return web::direct(ui, key, text, rect);
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = (ui, key, text, rect);
+        false
+    }
+}
+
 /// Call at the start of each frame.
 pub fn begin_frame(_ctx: &egui::Context) {
     #[cfg(target_arch = "wasm32")]
@@ -179,6 +194,68 @@ mod web {
 
     fn css(c: egui::Color32) -> String {
         format!("rgba({},{},{},{:.3})", c.r(), c.g(), c.b(), f32::from(c.a()) / 255.0)
+    }
+
+    pub fn direct(ui: &mut egui::Ui, key: &'static str, text: &mut String, rect: egui::Rect) -> bool {
+        USED.with(|u| u.borrow_mut().insert(key));
+        let ctx = ui.ctx().clone();
+        let (typed, focused) = FIELDS.with(|f| {
+            let mut f = f.borrow_mut();
+            if !f.contains_key(key) {
+                if let Some(mut field) = create(&ctx, true, "") {
+                    // Nothing of the field shows: the label itself is the view.
+                    let s = field.el.style();
+                    for (k, v) in [
+                        ("background", "transparent"),
+                        ("color", "transparent"),
+                        ("caret-color", "transparent"),
+                        ("border-color", "transparent"),
+                        ("-webkit-tap-highlight-color", "transparent"),
+                    ] {
+                        let _ = s.set_property(k, v);
+                    }
+                    field.style_key = "direct".to_string();
+                    f.insert(key, field);
+                }
+            }
+            let Some(field) = f.get(key) else { return (None, false) };
+            let focused = is_focused(&field.el);
+            let typed = if focused {
+                let v = value(field);
+                (v != *text).then_some(v)
+            } else {
+                if value(field) != *text {
+                    set_value(field, text);
+                }
+                None
+            };
+            (typed, focused)
+        });
+        if let Some(v) = typed {
+            *text = v;
+        }
+        let shown = rect.intersect(ui.clip_rect());
+        let popup = egui::Popup::is_any_open(&ctx);
+        FIELDS.with(|f| {
+            let f = f.borrow();
+            let Some(field) = f.get(key) else { return };
+            if !focused && (popup || shown.width() < 24.0 || shown.height() < 12.0) {
+                hide(&field.el);
+                return;
+            }
+            let Some(canvas) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id("app")) else {
+                return;
+            };
+            let b = canvas.get_bounding_client_rect();
+            let scale = b.width() as f32 / ctx.screen_rect().width().max(1.0);
+            let s = field.el.style();
+            let _ = s.set_property("left", &format!("{}px", b.left() as f32 + shown.left() * scale));
+            let _ = s.set_property("top", &format!("{}px", b.top() as f32 + shown.top() * scale));
+            let _ = s.set_property("width", &format!("{}px", shown.width().max(24.0) * scale));
+            let _ = s.set_property("height", &format!("{}px", shown.height().max(12.0) * scale));
+            let _ = s.set_property("display", "block");
+        });
+        focused
     }
 
     pub fn overlay<'t>(

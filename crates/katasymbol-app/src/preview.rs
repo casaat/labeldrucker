@@ -201,6 +201,18 @@ impl App {
         self.ruler(&p, &v, label, scale, len_mm);
         self.drag_handle(ui, label, scale, len_mm);
 
+        // Tap the label and type: the text changes right in the label.
+        if self.design.mode == Mode::Text {
+            let mut r = label;
+            if !self.design.auto_length {
+                r.max.x -= 22.0; // leave the length handle free
+            }
+            if crate::keyboard::direct_input(ui, "label-direct", &mut self.design.label.text, r) {
+                ui.painter().rect_stroke(label.expand(3.0), 6, Stroke::new(2.0_f32, ACCENT), egui::StrokeKind::Outside);
+                ui.ctx().request_repaint();
+            }
+        }
+
         // Details under the ruler (not on phones: room is short there).
         if !self.narrow {
         p.text(
