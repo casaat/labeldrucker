@@ -12,8 +12,17 @@ const PRESETS: [f32; 7] = [20.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0];
 impl App {
     pub fn preview(&mut self, ui: &mut egui::Ui) {
         self.length_toolbar(ui);
-        ui.add_space(10.0);
-        self.label_view(ui);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Zoom").strong());
+            for (z, name, tip) in [(1.0, "Ganz", "Ganzes Etikett zeigen"), (2.0, "2×", "Doppelt so groß – zum Lesen seitlich schieben"), (4.0, "4×", "Vierfach – zum Lesen seitlich schieben")] {
+                if ui.add(egui::Button::new(name).selected(self.zoom == z)).on_hover_text(tip).clicked() {
+                    self.zoom = z;
+                }
+            }
+        });
+        ui.add_space(6.0);
+        let avail = ui.available_size();
+        egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| self.label_view(ui, avail));
     }
 
     fn length_toolbar(&mut self, ui: &mut egui::Ui) {
@@ -93,7 +102,7 @@ impl App {
         }
     }
 
-    fn label_view(&mut self, ui: &mut egui::Ui) {
+    fn label_view(&mut self, ui: &mut egui::Ui, avail: egui::Vec2) {
         let Some(tex) = self.preview.clone() else { return };
         let media = self.media();
         let page_w = self.page.as_ref().map_or(self.design.label.length, |p| p.width());
@@ -101,14 +110,15 @@ impl App {
         let len_mm = page_w as f32 / media.dpmm;
         let label_w_mm = media.width_mm;
         let band_mm = page_h as f32 / media.dpmm;
-        let avail = ui.available_size();
 
-        // Pixels per mm: fit the width, keep the height reasonable; frozen while dragging.
-        let fit = ((avail.x - 70.0) / len_mm).min((avail.y - 110.0).max(60.0) / label_w_mm).clamp(2.0, 18.0);
-        let scale = self.drag.map_or(fit, |(_, s, _)| s);
+        // Pixels per mm: the whole label fits (long ones get small), times the
+        // zoom; frozen while dragging.
+        let fit = ((avail.x - 70.0) / len_mm).min((avail.y - 110.0).max(60.0) / label_w_mm).clamp(0.3, 18.0);
+        let scale = self.drag.map_or(fit * self.zoom, |(_, s, _)| s);
         let label_size = vec2(len_mm * scale, label_w_mm * scale);
 
-        let (area, _) = ui.allocate_exact_size(vec2(avail.x, avail.y.max(label_size.y + 110.0)), Sense::hover());
+        let width = avail.x.max(label_size.x + 70.0);
+        let (area, _) = ui.allocate_exact_size(vec2(width, avail.y.max(label_size.y + 110.0)), Sense::hover());
         let top = area.min.y + 34.0;
         let left = (area.center().x - label_size.x / 2.0).max(area.min.x + 10.0);
         let label = Rect::from_min_size(pos2(left, top), label_size);
@@ -193,10 +203,11 @@ impl App {
     fn ruler(&self, p: &egui::Painter, v: &egui::Visuals, label: Rect, scale: f32, len_mm: f32) {
         let y = label.max.y + 12.0;
         let color = v.weak_text_color();
-        let every = if scale < 4.0 { 20 } else { 10 };
+        // Fewer ticks and numbers when the label is drawn small (long labels).
+        let every = if scale < 1.0 { 100 } else if scale < 2.0 { 50 } else if scale < 4.0 { 20 } else { 10 };
         for mm in 0..=(len_mm + 0.1).floor() as i32 {
             let x = label.min.x + mm as f32 * scale;
-            let h = if mm % 10 == 0 { 9.0 } else if mm % 5 == 0 { 6.0 } else if scale >= 4.0 { 3.0 } else { continue };
+            let h = if mm % 10 == 0 && scale >= 1.0 || mm % every == 0 { 9.0 } else if mm % 5 == 0 && scale >= 2.0 { 6.0 } else if scale >= 4.0 { 3.0 } else { continue };
             p.line_segment([pos2(x, y), pos2(x, y + h)], Stroke::new(1.0_f32, color));
             if mm % every == 0 {
                 p.text(pos2(x, y + 11.0), egui::Align2::CENTER_TOP, mm.to_string(), egui::FontId::proportional(10.5), color);

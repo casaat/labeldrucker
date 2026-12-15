@@ -225,6 +225,8 @@ pub struct App {
     file_rx: Option<(Receiver<Option<ImageFile>>, Target)>,
     /// Drag of the length handle: (length at start, px per mm at start, accumulated px).
     drag: Option<(f32, f32, f32)>,
+    /// Preview magnification over "whole label fits": 1, 2 or 4.
+    zoom: f32,
     addr: String,
     density: u8,
     copies: u32,
@@ -321,6 +323,7 @@ impl App {
             font_filter: String::new(),
             file_rx: None,
             drag: None,
+            zoom: 1.0,
             addr,
             density: saved.density.clamp(1, 7),
             copies: saved.copies.clamp(1, 99),
@@ -1034,7 +1037,8 @@ impl eframe::App for App {
         self.update_page(ctx);
 
         // Phones and narrow windows: one scrolling column, preview on top.
-        self.narrow = ctx.screen_rect().width() < 760.0;
+        // Phones held sideways are wide but short: they get the scrolling column too.
+        self.narrow = ctx.screen_rect().width() < 760.0 || ctx.screen_rect().height() < 520.0;
         let bar = egui::Margin::symmetric(if self.narrow { 10 } else { 14 }, if self.narrow { 8 } else { 10 });
         egui::TopBottomPanel::top("top")
             .frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(bar))
