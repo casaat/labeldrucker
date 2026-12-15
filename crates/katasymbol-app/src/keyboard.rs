@@ -160,6 +160,14 @@ mod web {
             if !multiline && e.dyn_ref::<web_sys::KeyboardEvent>().is_some_and(|k| k.key() == "Enter") {
                 let _ = target.blur();
             }
+            // The last text stays; tapping in selects it, so typing replaces it.
+            if e.type_() == "focus" {
+                if multiline {
+                    target.unchecked_ref::<web_sys::HtmlTextAreaElement>().select();
+                } else {
+                    target.unchecked_ref::<web_sys::HtmlInputElement>().select();
+                }
+            }
             ctx.request_repaint();
         });
         for ev in ["input", "focus", "blur", "keydown"] {

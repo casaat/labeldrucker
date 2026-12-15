@@ -11,7 +11,10 @@ const PRESETS: [f32; 7] = [20.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0];
 
 impl App {
     pub fn preview(&mut self, ui: &mut egui::Ui) {
-        self.length_toolbar(ui);
+        if !self.narrow {
+            self.length_toolbar(ui);
+            ui.add_space(4.0);
+        }
         ui.horizontal(|ui| {
             ui.label(RichText::new("Zoom").strong());
             for (z, name, tip) in [(1.0, "Ganz", "Ganzes Etikett zeigen"), (2.0, "2×", "Doppelt so groß – zum Lesen seitlich schieben"), (4.0, "4×", "Vierfach – zum Lesen seitlich schieben")] {
@@ -20,9 +23,14 @@ impl App {
                 }
             }
         });
-        ui.add_space(6.0);
-        let avail = ui.available_size();
-        egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| self.label_view(ui, avail));
+        // The label, then right under it the text and its most used settings.
+        let avail = egui::vec2(ui.available_width(), if self.narrow { 150.0 } else { (ui.available_height() - 230.0).clamp(150.0, 320.0) });
+        egui::ScrollArea::horizontal().id_salt("label-scroll").auto_shrink([false, true]).show(ui, |ui| self.label_view(ui, avail));
+        self.quick_controls(ui);
+        if self.narrow {
+            ui.separator();
+            self.length_toolbar(ui);
+        }
     }
 
     fn length_toolbar(&mut self, ui: &mut egui::Ui) {

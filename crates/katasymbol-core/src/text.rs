@@ -28,6 +28,16 @@ pub enum Align {
     Right,
 }
 
+/// Where a text block sits in its box, top to bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum VAlign {
+    Top,
+    #[default]
+    Center,
+    Bottom,
+}
+
 fn line_width(font: &impl Font, scale: PxScale, line: &str) -> f32 {
     let f = font.as_scaled(scale);
     let mut w = 0.0;
@@ -101,6 +111,11 @@ pub fn size_for(font: &impl Font, text: &str, r: Rect, size_px: Option<f32>) -> 
 
 /// Draw `text` (lines separated by `\n`) into `r` on `canvas`.
 pub fn draw(canvas: &mut Canvas, font: &impl Font, text: &str, r: Rect, size_px: Option<f32>, align: Align) {
+    draw_v(canvas, font, text, r, size_px, align, VAlign::Center);
+}
+
+/// [`draw`] with the block placed at the top, middle or bottom of `r`.
+pub fn draw_v(canvas: &mut Canvas, font: &impl Font, text: &str, r: Rect, size_px: Option<f32>, align: Align, valign: VAlign) {
     let px = size_for(font, text, r, size_px);
     let scale = PxScale::from(px);
     let f = font.as_scaled(scale);
@@ -108,12 +123,20 @@ pub fn draw(canvas: &mut Canvas, font: &impl Font, text: &str, r: Rect, size_px:
     let line_h = height * LINE_GAP;
     let n = line_count(text);
     let block_h = line_h * n as f32 - (line_h - height);
-    let mut baseline = if n == 1 {
+    // Height of the block and where its top sits above the first baseline.
+    let (block, top) = if n == 1 {
         let (up, down) = ink(font, text, px);
-        r.y0 + (r.h() - up - down) / 2.0 + up
+        (up + down, up)
     } else {
-        r.y0 + (r.h() - block_h) / 2.0 + f.ascent()
+        (block_h, f.ascent())
     };
+    let free = (r.h() - block).max(0.0);
+    let offset = match valign {
+        VAlign::Top => 0.0,
+        VAlign::Center => free / 2.0,
+        VAlign::Bottom => free,
+    };
+    let mut baseline = r.y0 + offset + top;
 
     for line in text.lines() {
         let lw = line_width(font, scale, line);

@@ -52,10 +52,11 @@ pub fn run_native() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Katasymbol")
             .with_app_id("katasymbol")
-            .with_inner_size([1240.0, 900.0])
-            .with_min_inner_size([820.0, 560.0])
+            .with_inner_size(test_size().unwrap_or([1240.0, 900.0]))
+            .with_min_inner_size(if test_size().is_some() { [300.0, 300.0] } else { [820.0, 560.0] })
             .with_drag_and_drop(true)
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon-256.png")).unwrap_or_default()),
+        persist_window: test_size().is_none(),
         ..Default::default()
     };
     eframe::run_native("Katasymbol", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
@@ -284,6 +285,13 @@ impl App {
             s.design.label.separator = true;
             s.design.label.frame.style = katasymbol_core::label::FrameStyle::Nameplate;
             s.design.set_length_mm(50.0);
+            // `KATASYMBOL_TEXT=…`: a plain tab label with that text instead.
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Ok(t) = std::env::var("KATASYMBOL_TEXT") {
+                s.design.label = katasymbol_core::label::Label { text: t, area_from: 0.0, area_to: 0.46, ..Default::default() };
+                s.design.auto_length = true;
+                s.design.family = std::env::var("KATASYMBOL_FONT").unwrap_or_default();
+            }
             s
         } else {
             cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default()
@@ -808,6 +816,16 @@ impl App {
                 } else {
                     ui.menu_button(RichText::new(I_COG).size(16.0), |ui| {
                         ui.set_min_width(260.0);
+                        if !self.connected {
+                            ui.label(RichText::new("Drucker").small().weak());
+                            for kind in [Kind::E16, Kind::Brother] {
+                                if ui.selectable_label(self.kind == kind, kind.title()).clicked() {
+                                    self.kind = kind;
+                                    self.device_name = None;
+                                }
+                            }
+                            ui.separator();
+                        }
                         if !self.connected && self.kind == Kind::E16 {
                             ui.label(RichText::new("Drucker nicht in der Liste?").small().weak());
                             if ui.add_enabled(!self.busy, egui::Button::new(format!("{I_BLUETOOTH}  Alle Geräte zeigen"))).clicked() {
@@ -825,7 +843,9 @@ impl App {
                         }
                     });
                 }
-                if self.connected {
+                if self.narrow {
+                    self.connect_icon(ui);
+                } else if self.connected {
                     if ui.add_enabled(!self.busy, egui::Button::new(format!("{I_UNLINK}  Trennen"))).clicked() {
                         self.device_name = None;
                         self.worker.send(Cmd::Disconnect);
@@ -849,7 +869,7 @@ impl App {
                 } else if ui.add_enabled(!self.busy, egui::Button::new(format!("{I_BLUETOOTH}  Verbinden"))).clicked() {
                     self.connect();
                 }
-                if !BROWSER_CHOOSER && ui.add_enabled(!self.busy, egui::Button::new((ic(I_SEARCH), "Suchen"))).clicked() {
+                if !BROWSER_CHOOSER && !self.narrow && ui.add_enabled(!self.busy, egui::Button::new((ic(I_SEARCH), "Suchen"))).clicked() {
                     self.scan(false);
                 }
                 if !self.narrow {
@@ -858,13 +878,30 @@ impl App {
                 }
             });
         });
-        if self.narrow {
-            ui.horizontal(|ui| {
-                self.status_chip(ui);
-                // Just the commit on phones; the full build on hover.
-                let short = BUILD.split(' ').next().unwrap_or(BUILD);
-                ui.label(RichText::new(short).small().weak()).on_hover_text(BUILD);
-            });
+    }
+
+    /// Phones: one Bluetooth symbol instead of the status line and buttons –
+    /// grey when not connected (tap to connect), green when connected (tap
+    /// to disconnect).
+    fn connect_icon(&mut self, ui: &mut egui::Ui) {
+        let (color, tip) = if self.connected {
+            (OK, "Verbunden – tippen zum Trennen")
+        } else if self.busy {
+            (Color32::from_rgb(0xd9, 0x82, 0x1e), "Verbindet …")
+        } else {
+            (Color32::GRAY, "Nicht verbunden – tippen zum Verbinden")
+        };
+        let b = egui::Button::new(RichText::new(I_BLUETOOTH).size(19.0).color(color)).min_size(egui::vec2(40.0, 34.0));
+        if ui.add_enabled(!self.busy, b).on_hover_text(tip).clicked() {
+            if self.connected {
+                self.device_name = None;
+                self.worker.send(Cmd::Disconnect);
+            } else if BROWSER_CHOOSER {
+                self.device_name = None;
+                self.scan(false);
+            } else {
+                self.connect();
+            }
         }
     }
 
@@ -1001,6 +1038,14 @@ impl App {
     }
 }
 
+/// `KATASYMBOL_SIZE=390x700`: window size for layout checks (e.g. a phone).
+#[cfg(not(target_arch = "wasm32"))]
+fn test_size() -> Option<[f32; 2]> {
+    let v = std::env::var("KATASYMBOL_SIZE").ok()?;
+    let (w, h) = v.split_once('x')?;
+    Some([w.parse().ok()?, h.parse().ok()?])
+}
+
 /// GET `url` (relative to the page) as bytes.
 #[cfg(target_arch = "wasm32")]
 async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
@@ -1051,11 +1096,7 @@ impl eframe::App for App {
                 .frame(egui::Frame::central_panel(&ctx.style()).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| {
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        let w = ui.available_width();
-                        ui.allocate_ui(egui::vec2(w, 300.0), |ui| {
-                            ui.set_min_height(300.0);
-                            self.preview(ui);
-                        });
+                        self.preview(ui);
                         ui.separator();
                         self.mode_tabs(ui);
                         ui.add_space(6.0);

@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32, RichText, Sense, Stroke};
 use katasymbol_core::icons;
 use crate::THUMB_LEN;
 use katasymbol_core::label::{Category, Frame, FrameStyle};
-use katasymbol_core::text::Align;
+use katasymbol_core::text::{Align, VAlign};
 
 /// Toggle-style button.
 fn toggle(ui: &mut egui::Ui, on: bool, text: &str, tip: &str) -> bool {
@@ -77,9 +77,6 @@ impl App {
     fn text_section(&mut self, ui: &mut egui::Ui) {
         section(ui, I_FONT, "Text", |ui| {
             let d = &mut self.design;
-            crate::keyboard::text_edit(ui, "label-text", &mut d.label.text, true, "Text eingeben … (Enter für neue Zeile)", |t| {
-                egui::TextEdit::multiline(t).font(egui::FontId::proportional(17.0)).desired_rows(3).desired_width(f32::INFINITY)
-            });
 
             // Font family with a filter.
             ui.horizontal(|ui| {
@@ -118,55 +115,83 @@ impl App {
                 }
             });
 
-            ui.horizontal(|ui| {
-                let mut auto = d.label.size_px.is_none();
-                if toggle(ui, auto, &format!("{I_MAGIC} Auto"), "Schriftgröße automatisch an den Platz anpassen") {
-                    auto = !auto;
-                    d.label.size_px = if auto { None } else { Some(48.0) };
-                }
-                let mut size = d.label.size_px.unwrap_or(48.0);
-                let r = ui.add_enabled(
-                    !auto,
-                    egui::Slider::new(&mut size, 8.0..=96.0).step_by(1.0).custom_formatter(|v, _| format!("{:.1} mm", v / 8.0).replace('.', ",")),
-                );
-                if r.changed() {
-                    d.label.size_px = Some(size);
-                }
-            });
-
-            // Text area across the band: whole height, or one half for folded tab labels.
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Textbereich");
-                const GAP: f32 = 0.04; // ~0.5 mm clear of the fold
-                let presets = [
-                    ("Voll", "Text über die ganze Höhe", 0.0, 1.0),
-                    ("Obere Hälfte", "Reiter: Text nur in der oberen Hälfte, bis an die Ränder", 0.0, 0.5 - GAP),
-                    ("Untere Hälfte", "Reiter: Text nur in der unteren Hälfte, bis an die Ränder", 0.5 + GAP, 1.0),
-                ];
-                for (name, tip, a, z) in presets {
-                    let on = (d.label.area_from - a).abs() < 1e-3 && (d.label.area_to - z).abs() < 1e-3;
-                    if ui.add(egui::Button::new(name).selected(on)).on_hover_text(tip).clicked() {
-                        d.label.area_from = a;
-                        d.label.area_to = z;
-                    }
-                }
-            });
+            ui.label(RichText::new("Textbereich fein einstellen").weak());
             let band_mm = katasymbol_core::page::HEAD_DOTS as f32 / 8.0;
             let fmt = move |v: f64| format!("{:.1} mm", v as f32 * band_mm).replace('.', ",");
             ui.horizontal(|ui| {
                 ui.label("von oben");
                 let mut a = d.label.area_from;
-                if ui.add(egui::Slider::new(&mut a, 0.0..=0.9).step_by(1.0 / 96.0).custom_formatter(move |v, _| fmt(v))).changed() {
+                if ui.add(egui::Slider::new(&mut a, 0.0..=0.9).custom_formatter(move |v, _| fmt(v))).changed() {
                     d.label.area_from = a.min(d.label.area_to - 0.1);
                 }
             });
             ui.horizontal(|ui| {
                 ui.label("bis");
                 let mut z = d.label.area_to;
-                if ui.add(egui::Slider::new(&mut z, 0.1..=1.0).step_by(1.0 / 96.0).custom_formatter(move |v, _| fmt(v))).changed() {
+                if ui.add(egui::Slider::new(&mut z, 0.1..=1.0).custom_formatter(move |v, _| fmt(v))).changed() {
                     d.label.area_to = z.max(d.label.area_from + 0.1);
                 }
             });
+        });
+    }
+
+    /// Right under the label: the text and what is changed most often –
+    /// size, which part of the band, top/middle/bottom.
+    pub fn quick_controls(&mut self, ui: &mut egui::Ui) {
+        if self.design.mode != Mode::Text {
+            return;
+        }
+        let d = &mut self.design;
+        crate::keyboard::text_edit(ui, "label-text", &mut d.label.text, true, "Text eingeben … (Enter für neue Zeile)", |t| {
+            egui::TextEdit::multiline(t).font(egui::FontId::proportional(17.0)).desired_rows(1).desired_width(f32::INFINITY)
+        });
+        ui.add_space(4.0);
+        let row = |ui: &mut egui::Ui, name: &str| {
+            ui.add_sized([62.0, 24.0], egui::Label::new(RichText::new(name).strong()));
+        };
+        ui.horizontal(|ui| {
+            row(ui, "Größe");
+            let mut auto = d.label.size_px.is_none();
+            if toggle(ui, auto, &format!("{I_MAGIC} Auto"), "Schriftgröße automatisch: so groß wie der Platz erlaubt") {
+                auto = !auto;
+                d.label.size_px = if auto { None } else { Some(48.0) };
+            }
+            let mut size = d.label.size_px.unwrap_or(48.0);
+            let r = ui.add_enabled(
+                !auto,
+                egui::Slider::new(&mut size, 8.0..=96.0).step_by(1.0).custom_formatter(|v, _| format!("{:.1} mm", v / 8.0).replace('.', ",")),
+            );
+            if r.changed() {
+                d.label.size_px = Some(size);
+            }
+        });
+        ui.horizontal(|ui| {
+            row(ui, "Teilung");
+            const GAP: f32 = 4.0 / 96.0; // 0.5 mm clear of the fold
+            let presets = [
+                ("Voll", "Text über die ganze Höhe", 0.0, 1.0),
+                ("Obere ½", "Reiter: Text nur in der oberen Hälfte", 0.0, 0.5 - GAP),
+                ("Untere ½", "Reiter: Text nur in der unteren Hälfte", 0.5 + GAP, 1.0),
+            ];
+            for (name, tip, a, z) in presets {
+                let on = (d.label.area_from - a).abs() < 1e-3 && (d.label.area_to - z).abs() < 1e-3;
+                if ui.add(egui::Button::new(name).selected(on)).on_hover_text(tip).clicked() {
+                    d.label.area_from = a;
+                    d.label.area_to = z;
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            row(ui, "Schrift");
+            for (v, name, tip) in [
+                (VAlign::Top, "Oben", "Text an den oberen Rand des Textbereichs"),
+                (VAlign::Center, "Mitte", "Text mittig im Textbereich"),
+                (VAlign::Bottom, "Unten", "Text an den unteren Rand des Textbereichs"),
+            ] {
+                if ui.add(egui::Button::new(name).selected(d.label.valign == v)).on_hover_text(tip).clicked() {
+                    d.label.valign = v;
+                }
+            }
         });
     }
 

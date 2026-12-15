@@ -8,7 +8,7 @@ use crate::Page;
 use crate::draw::{Canvas, Rect};
 pub use crate::frames::{Category, Frame, FrameStyle};
 use crate::page::{DOTS_PER_MM, HEAD_DOTS};
-use crate::text::{self, Align, Font};
+use crate::text::{self, Align, Font, VAlign};
 
 /// A grayscale picture as the label's content instead of text.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +32,8 @@ pub struct Label {
     pub length: usize,
     pub text: String,
     pub align: Align,
+    /// Top, middle or bottom of the text area.
+    pub valign: VAlign,
     /// Fixed font size in dots; `None` fits the text to the space.
     pub size_px: Option<f32>,
     pub icon_left: Option<char>,
@@ -64,6 +66,7 @@ impl Default for Label {
             length: 40 * DOTS_PER_MM,
             text: String::new(),
             align: Align::Center,
+            valign: VAlign::Center,
             size_px: None,
             icon_left: None,
             icon_right: None,
@@ -194,7 +197,7 @@ impl Label {
                 c.picture(p, l.body, align);
             }
             None if !self.text.trim().is_empty() => {
-                text::draw(&mut c, font, &self.text, l.body, self.size_px, self.align);
+                text::draw_v(&mut c, font, &self.text, l.body, self.size_px, self.align, self.valign);
             }
             None => {}
         }
