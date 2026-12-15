@@ -53,13 +53,16 @@ fn block_factor(n: usize) -> f32 {
 }
 
 /// Ink above and below the baseline of a single line at size `px`: the
-/// union of `text`'s glyph outlines and a reference with cap height and
-/// descenders, so lines of one size sit alike and fill their box.
+/// union of `text`'s glyph outlines and a reference with cap height (and
+/// descenders when the text has lower case), so lines of one size sit alike
+/// and fill their box.
 fn ink(font: &impl Font, text: &str, px: f32) -> (f32, f32) {
     let scale = PxScale::from(px);
     let f = font.as_scaled(scale);
     let (mut up, mut down) = (0.0f32, 0.0f32);
-    for c in text.chars().chain("Hgjpqy".chars()) {
+    // Capitals only: no room kept for descenders, so they fill the box.
+    let reference = if text.chars().any(char::is_lowercase) { "Hgjpqy" } else { "H" };
+    for c in text.chars().chain(reference.chars()) {
         let g = f.glyph_id(c).with_scale_and_position(scale, point(0.0, 0.0));
         if let Some(o) = font.outline_glyph(g) {
             let b = o.px_bounds();

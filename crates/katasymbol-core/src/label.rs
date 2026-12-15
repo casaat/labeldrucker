@@ -325,4 +325,15 @@ mod tests {
             assert!(n < 600, "natural length {n}");
         }
     }
+
+    #[test]
+    fn capitals_fill_the_area() {
+        let Some(font) = font() else { return };
+        let icon_font = icons::font();
+        let label = Label { length: 600, text: "BKK".into(), area_from: 0.0, area_to: 0.46, ..Label::default() };
+        let c = label.canvas(&font, &icon_font, None);
+        let rows: Vec<usize> = (0..c.height).filter(|&y| (0..c.width).any(|x| c.get(x, y) >= 0.5)).collect();
+        let (lo, hi) = (*rows.first().unwrap(), *rows.last().unwrap());
+        assert!((hi - lo) as f32 > 0.46 * 96.0 * 0.85, "capitals {lo}..{hi} do not fill 0..44");
+    }
 }
