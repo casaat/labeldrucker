@@ -44,6 +44,11 @@ pub struct Label {
     pub invert: bool,
     /// Blank space at the start and end of the label (the cut edges), dots.
     pub end_margin: f32,
+    /// Top of the content area across the band, as a fraction of the band
+    /// (0 = top edge). Lets text sit in one half, e.g. for folded tab labels.
+    pub area_from: f32,
+    /// Bottom of the content area across the band, as a fraction (1 = bottom edge).
+    pub area_to: f32,
     /// Dots across the printed band: the printer's, not part of the design.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub height: usize,
@@ -67,6 +72,8 @@ impl Default for Label {
             frame: Frame::default(),
             invert: false,
             end_margin: DEFAULT_END_MARGIN,
+            area_from: 0.0,
+            area_to: 1.0,
             height: HEAD_DOTS,
             custom_icons: Vec::new(),
         }
@@ -87,6 +94,13 @@ impl Label {
     /// The band height in dots (a deserialized label has none: E16's).
     fn band(&self) -> usize {
         if self.height == 0 { HEAD_DOTS } else { self.height.min(crate::page::MAX_DOTS) }
+    }
+
+    /// The rows of the band the content may use (top, bottom), in dots.
+    fn rows(&self) -> (f32, f32) {
+        let b = self.band() as f32;
+        let (a, z) = (self.area_from.clamp(0.0, 1.0) * b, self.area_to.clamp(0.0, 1.0) * b);
+        if z - a >= 8.0 { (a, z) } else { (0.0, b) }
     }
 
     fn custom(&self, ch: char) -> Option<&Picture> {
@@ -152,7 +166,8 @@ impl Label {
     /// The part of a label `width` dots long inside the end margins.
     fn area(&self, width: usize) -> Rect {
         let m = self.end_margin.clamp(0.0, width as f32 / 4.0);
-        Rect::new(m, 0.0, width as f32 - m, self.band() as f32)
+        let (y0, y1) = self.rows();
+        Rect::new(m, y0, width as f32 - m, y1)
     }
 
     pub fn canvas(&self, font: &impl Font, icons: &impl Font, picture: Option<&Picture>) -> Canvas {
@@ -195,7 +210,8 @@ impl Label {
         // The frame's horizontal overhead does not depend on the length.
         const PROBE: usize = 2000;
         let mut probe = Canvas::new(PROBE, self.band());
-        let area = Rect::new(self.end_margin, 0.0, PROBE as f32 - self.end_margin, self.band() as f32);
+        let (y0, y1) = self.rows();
+        let area = Rect::new(self.end_margin, y0, PROBE as f32 - self.end_margin, y1);
         let content = self.frame.draw(&mut probe, area, icons);
         let l = self.layout(content);
         let overhead = PROBE as f32 - l.body.w();
@@ -290,5 +306,23 @@ mod tests {
         let first = (0..page.width()).find(|&x| (0..HEAD_DOTS).any(|y| page.get(x, y))).unwrap();
         assert!(first < DEFAULT_END_MARGIN as usize + 16, "text starts at {first}");
         assert!(first >= DEFAULT_END_MARGIN as usize, "text inside the end margin: {first}");
+    }
+
+    #[test]
+    fn text_area_keeps_text_in_its_half() {
+        let Some(font) = font() else { return };
+        let icon_font = icons::font();
+        for (a, z) in [(0.0, 0.46), (0.54, 1.0)] {
+            let label = Label { length: 600, text: "Ergo gjpq".into(), area_from: a, area_to: z, ..Label::default() };
+            let c = label.canvas(&font, &icon_font, None);
+            let rows: Vec<usize> = (0..c.height).filter(|&y| (0..c.width).any(|x| c.get(x, y) >= 0.5)).collect();
+            let (lo, hi) = (*rows.first().unwrap(), *rows.last().unwrap());
+            let (y0, y1) = (a * 96.0, z * 96.0);
+            assert!(lo as f32 >= y0 - 1.0 && hi as f32 <= y1 + 1.0, "ink {lo}..{hi} outside {y0}..{y1}");
+            // Fitted to the area: the text fills most of its height.
+            assert!((hi - lo) as f32 > (y1 - y0) * 0.75, "text too small: {lo}..{hi} in {y0}..{y1}");
+            let n = label.natural_length(&font, &icon_font, None);
+            assert!(n < 600, "natural length {n}");
+        }
     }
 }

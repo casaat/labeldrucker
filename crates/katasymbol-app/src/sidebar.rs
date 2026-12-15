@@ -133,6 +133,40 @@ impl App {
                     d.label.size_px = Some(size);
                 }
             });
+
+            // Text area across the band: whole height, or one half for folded tab labels.
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Textbereich");
+                const GAP: f32 = 0.04; // ~0.5 mm clear of the fold
+                let presets = [
+                    ("Voll", "Text über die ganze Höhe", 0.0, 1.0),
+                    ("Obere Hälfte", "Reiter: Text nur in der oberen Hälfte, bis an die Ränder", 0.0, 0.5 - GAP),
+                    ("Untere Hälfte", "Reiter: Text nur in der unteren Hälfte, bis an die Ränder", 0.5 + GAP, 1.0),
+                ];
+                for (name, tip, a, z) in presets {
+                    let on = (d.label.area_from - a).abs() < 1e-3 && (d.label.area_to - z).abs() < 1e-3;
+                    if ui.add(egui::Button::new(name).selected(on)).on_hover_text(tip).clicked() {
+                        d.label.area_from = a;
+                        d.label.area_to = z;
+                    }
+                }
+            });
+            let band_mm = katasymbol_core::page::HEAD_DOTS as f32 / 8.0;
+            let fmt = move |v: f64| format!("{:.1} mm", v as f32 * band_mm).replace('.', ",");
+            ui.horizontal(|ui| {
+                ui.label("von oben");
+                let mut a = d.label.area_from;
+                if ui.add(egui::Slider::new(&mut a, 0.0..=0.9).step_by(1.0 / 96.0).custom_formatter(move |v, _| fmt(v))).changed() {
+                    d.label.area_from = a.min(d.label.area_to - 0.1);
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label("bis");
+                let mut z = d.label.area_to;
+                if ui.add(egui::Slider::new(&mut z, 0.1..=1.0).step_by(1.0 / 96.0).custom_formatter(move |v, _| fmt(v))).changed() {
+                    d.label.area_to = z.max(d.label.area_from + 0.1);
+                }
+            });
         });
     }
 

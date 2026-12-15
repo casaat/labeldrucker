@@ -52,6 +52,24 @@ fn block_factor(n: usize) -> f32 {
     n as f32 * LINE_GAP - (LINE_GAP - 1.0)
 }
 
+/// Ink above and below the baseline of a single line at size `px`: the
+/// union of `text`'s glyph outlines and a reference with cap height and
+/// descenders, so lines of one size sit alike and fill their box.
+fn ink(font: &impl Font, text: &str, px: f32) -> (f32, f32) {
+    let scale = PxScale::from(px);
+    let f = font.as_scaled(scale);
+    let (mut up, mut down) = (0.0f32, 0.0f32);
+    for c in text.chars().chain("Hgjpqy".chars()) {
+        let g = f.glyph_id(c).with_scale_and_position(scale, point(0.0, 0.0));
+        if let Some(o) = font.outline_glyph(g) {
+            let b = o.px_bounds();
+            up = up.max(-b.min.y);
+            down = down.max(b.max.y);
+        }
+    }
+    if up + down > 0.0 { (up, down) } else { (f.ascent(), -f.descent()) }
+}
+
 /// Width and height of `text` at size `px`.
 pub fn measure(font: &impl Font, text: &str, px: f32) -> (f32, f32) {
     let scale = PxScale::from(px);
@@ -63,7 +81,12 @@ pub fn measure(font: &impl Font, text: &str, px: f32) -> (f32, f32) {
 pub fn fit_size(font: &impl Font, text: &str, w: f32, h: f32) -> f32 {
     const PROBE: f32 = 100.0;
     let (tw, _) = measure(font, text, PROBE);
-    let by_h = h / block_factor(line_count(text));
+    let by_h = if line_count(text) == 1 {
+        let (up, down) = ink(font, text, PROBE);
+        h * PROBE / (up + down)
+    } else {
+        h / block_factor(line_count(text))
+    };
     let by_w = if tw > 0.0 { w * PROBE / tw } else { by_h };
     by_h.min(by_w).max(1.0)
 }
@@ -82,7 +105,12 @@ pub fn draw(canvas: &mut Canvas, font: &impl Font, text: &str, r: Rect, size_px:
     let line_h = height * LINE_GAP;
     let n = line_count(text);
     let block_h = line_h * n as f32 - (line_h - height);
-    let mut baseline = r.y0 + (r.h() - block_h) / 2.0 + f.ascent();
+    let mut baseline = if n == 1 {
+        let (up, down) = ink(font, text, px);
+        r.y0 + (r.h() - up - down) / 2.0 + up
+    } else {
+        r.y0 + (r.h() - block_h) / 2.0 + f.ascent()
+    };
 
     for line in text.lines() {
         let lw = line_width(font, scale, line);

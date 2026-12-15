@@ -132,6 +132,16 @@ impl App {
             }
         }
 
+        // The text area, when it is limited to part of the band.
+        let (af, at) = (self.design.label.area_from, self.design.label.area_to);
+        if self.design.mode != Mode::Test && (af > 0.001 || at < 0.999) {
+            let hint = Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(235, 80, 47, 170));
+            for f in [af, at] {
+                let y = band.min.y + f.clamp(0.0, 1.0) * band.height();
+                p.add(egui::Shape::dashed_line(&[pos2(label.min.x + 3.0, y), pos2(label.max.x - 3.0, y)], hint, 4.0, 3.0));
+            }
+        }
+
         // The blank end margins at the cut edges.
         if self.design.mode != Mode::Test && self.design.label.end_margin > 0.0 {
             let m = self.design.label.end_margin / 8.0 * scale;
