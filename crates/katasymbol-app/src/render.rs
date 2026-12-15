@@ -25,6 +25,10 @@ macro_rules! extra {
 }
 extra! {
     "Roboto Condensed" => "RobotoCondensed.ttf",
+    "Barlow Condensed" => "BarlowCondensed-Regular.ttf",
+    "Barlow Condensed" => "BarlowCondensed-Bold.ttf",
+    "Barlow Semi Condensed" => "BarlowSemiCondensed-Regular.ttf",
+    "Barlow Semi Condensed" => "BarlowSemiCondensed-Bold.ttf",
     "Oswald" => "Oswald.ttf",
     "Bebas Neue" => "BebasNeue-Regular.ttf",
     "Anton" => "Anton-Regular.ttf",

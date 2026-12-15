@@ -97,7 +97,7 @@ cargo run --release -p katasymbol-app
 
 Click *Suchen* (desktop) or *Verbinden* (web) to find the printer; the app
 connects on demand and reconnects after the printer has powered off. Labels are
-text (any system font plus 19 bundled ones: condensed, rounded, slab, typewriter,
+text (any system font plus 21 bundled ones: condensed (incl. Barlow Condensed, a DIN-style face), rounded, slab, typewriter,
 stencil, script; the web app fetches those on first use) or a picture, with up to
 two pictograms and one of 66 frame styles in seven categories (classic,
 decorative, work, birthday, Christmas, storage, nature). Pictograms: ~370 Font
