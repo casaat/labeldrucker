@@ -580,7 +580,11 @@ impl App {
     /// Ask for a font file (.ttf/.otf); it is added and chosen.
     pub fn pick_font(&mut self, ctx: &egui::Context) {
         let (tx, rx) = std::sync::mpsc::channel::<Option<(String, Vec<u8>)>>();
-        let dialog = rfd::AsyncFileDialog::new().set_title("Schrift wählen").add_filter("Schriften", &["ttf", "otf", "ttc"]);
+        // No file-type filter in the browser: iPhones grey out .ttf files that
+        // have no known type there. A file that is no font is refused after.
+        let dialog = rfd::AsyncFileDialog::new().set_title("Schrift wählen");
+        #[cfg(not(target_arch = "wasm32"))]
+        let dialog = dialog.add_filter("Schriften", &["ttf", "otf", "ttc"]);
         let ctx = ctx.clone();
         let task = async move {
             let file = match dialog.pick_file().await {
