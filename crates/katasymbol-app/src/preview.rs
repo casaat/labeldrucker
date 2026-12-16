@@ -140,7 +140,9 @@ impl App {
         let label_size = vec2(len_mm * scale, label_w_mm * scale);
 
         let width = avail.x.max(label_size.x + 70.0);
-        let (area, _) = ui.allocate_exact_size(vec2(width, avail.y.max(label_size.y + if self.narrow { 80.0 } else { 110.0 })), Sense::hover());
+        // Phones: only as tall as label and ruler need, no empty band below.
+        let height = if self.narrow { label_size.y + 72.0 } else { avail.y.max(label_size.y + 110.0) };
+        let (area, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let top = area.min.y + 34.0;
         let left = (area.center().x - label_size.x / 2.0).max(area.min.x + 10.0);
         let label = Rect::from_min_size(pos2(left, top), label_size);

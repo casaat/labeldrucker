@@ -876,7 +876,9 @@ impl App {
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{I_TAG}  Katasymbol")).heading().strong());
+            // Phones: just the symbol, the name did not fit beside the buttons.
+            let title = if self.narrow { I_TAG.to_string() } else { format!("{I_TAG}  Katasymbol") };
+            ui.label(RichText::new(title).heading().strong());
             if !self.narrow {
                 ui.label(RichText::new(BUILD).small().weak()).on_hover_text("Version dieses Programms");
             }
@@ -1040,25 +1042,33 @@ impl App {
 
     fn bottom_bar(&mut self, ui: &mut egui::Ui) {
         if self.narrow {
-            ui.horizontal(|ui| {
-                if self.kind == Kind::E16 {
-                    ui.label(RichText::new(I_ADJUST));
-                    ui.add(egui::Slider::new(&mut self.density, 1..=7)).on_hover_text("Dichte: 1 = hell, 7 = dunkel");
-                } else {
-                    self.chain_controls(ui);
-                }
-                ui.label(RichText::new(I_COPY));
-                ui.add(egui::DragValue::new(&mut self.copies).range(1..=99).suffix(" ×"));
-            });
             if let Some((m, err)) = &self.message {
                 let t = RichText::new(m).small();
                 ui.label(if *err { t.color(ui.visuals().error_fg_color) } else { t });
             }
-            let can = !self.busy && self.page.is_some();
-            let w = ui.available_width();
-            if ui.add_enabled(can, primary(format!("{I_PRINT}  Drucken")).min_size(egui::vec2(w, 40.0))).clicked() {
-                self.print();
-            }
+            // One row: density, copies, print – leaves room for the label.
+            ui.horizontal(|ui| {
+                if self.kind == Kind::E16 {
+                    ui.label(RichText::new(I_ADJUST)).on_hover_text("Dichte: 1 = hell, 7 = dunkel");
+                    if ui.add_enabled(self.density > 1, egui::Button::new(I_MINUS)).clicked() {
+                        self.density -= 1;
+                    }
+                    ui.label(RichText::new(self.density.to_string()).monospace());
+                    if ui.add_enabled(self.density < 7, egui::Button::new(I_PLUS)).clicked() {
+                        self.density += 1;
+                    }
+                } else {
+                    self.chain_controls(ui);
+                }
+                ui.add_space(4.0);
+                ui.label(RichText::new(I_COPY));
+                ui.add(egui::DragValue::new(&mut self.copies).range(1..=99).suffix("×"));
+                let can = !self.busy && self.page.is_some();
+                let w = ui.available_width().max(90.0);
+                if ui.add_enabled(can, primary(format!("{I_PRINT}  Drucken")).min_size(egui::vec2(w, 36.0))).clicked() {
+                    self.print();
+                }
+            });
             return;
         }
         ui.horizontal(|ui| {
