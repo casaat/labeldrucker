@@ -105,13 +105,18 @@ impl App {
         }
         if !test {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{I_CUT}  Schnittrand")).strong());
-                ui.add(
-                    egui::Slider::new(&mut self.design.label.end_margin, 0.0..=48.0)
-                        .step_by(2.0)
-                        .custom_formatter(|v, _| format!("{:.2} mm", v / 8.0).replace('.', ",")),
-                )
-                .on_hover_text("Freier Rand am Anfang und Ende des Etiketts, damit der Druck nicht zu nah an der Schnittkante liegt");
+                ui.label(RichText::new(format!("{I_CUT}  Schnittrand")).strong())
+                    .on_hover_text("Freier Rand am Anfang und Ende des Etiketts, damit der Druck nicht zu nah an der Schnittkante liegt");
+                // Buttons, not a slider: on phones a slider got moved by
+                // scrolling the page over it.
+                let m = &mut self.design.label.end_margin;
+                if ui.add_enabled(*m > 0.0, egui::Button::new(I_MINUS)).clicked() {
+                    *m = (*m - 2.0).max(0.0);
+                }
+                ui.label(RichText::new(format!("{:.2} mm", *m / 8.0).replace('.', ",")).monospace());
+                if ui.add_enabled(*m < 48.0, egui::Button::new(I_PLUS)).clicked() {
+                    *m = (*m + 2.0).min(48.0);
+                }
                 if ui.small_button(I_UNDO).on_hover_text("Standard: 2 mm").clicked() {
                     self.design.label.end_margin = katasymbol_core::label::DEFAULT_END_MARGIN;
                 }

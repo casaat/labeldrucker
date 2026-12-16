@@ -34,8 +34,9 @@ pub struct Label {
     pub align: Align,
     /// Top, middle or bottom of the text area.
     pub valign: VAlign,
-    /// Text turned upright: 0 = along the tape, 90 = reading upwards,
-    /// 270 = reading downwards.
+    /// Letters stacked one below the other for a label stuck upright:
+    /// 0 = normal text along the tape, 90 = the first letter at the start
+    /// of the tape, 270 = at its end. Each letter stands upright then.
     pub rotate: u16,
     /// Fixed font size in dots; `None` fits the text to the space.
     pub size_px: Option<f32>,
@@ -101,6 +102,12 @@ impl Label {
     /// The band height in dots (a deserialized label has none: E16's).
     fn band(&self) -> usize {
         if self.height == 0 { HEAD_DOTS } else { self.height.min(crate::page::MAX_DOTS) }
+    }
+
+    /// The text with one letter per line (a space leaves a gap), for
+    /// stacked letters.
+    fn stacked(&self) -> String {
+        self.text.chars().filter(|c| *c != '\n' && *c != '\r').map(|c| if c == ' ' { String::new() } else { c.to_string() }).collect::<Vec<_>>().join("\n")
     }
 
     /// The rows of the band the content may use (top, bottom), in dots.
@@ -201,11 +208,13 @@ impl Label {
                 c.picture(p, l.body, align);
             }
             None if !self.text.trim().is_empty() && matches!(self.rotate, 90 | 270) => {
-                // Lay the text out in a box turned by 90°, then turn it in.
+                // Stack the letters in a box turned by 90°, then turn it in: the
+        // letters come out upright for a label stuck on edge.
                 let b = l.body;
                 let (tw, th) = (b.h().max(1.0) as usize, b.w().max(1.0) as usize);
                 let mut t = Canvas::new(tw, th);
-                text::draw_v(&mut t, font, &self.text, Rect::new(0.0, 0.0, tw as f32, th as f32), self.size_px, self.align, self.valign);
+                let stacked = self.stacked();
+                text::draw_v(&mut t, font, &stacked, Rect::new(0.0, 0.0, tw as f32, th as f32), self.size_px, self.align, self.valign);
                 let (x0, y0, x1, y1) = (b.x0.round() as i32, b.y0.round() as i32, b.x1.round() as i32, b.y1.round() as i32);
                 for ty in 0..th {
                     for tx in 0..tw {
@@ -248,9 +257,10 @@ impl Label {
             Some(_) => 0.0,
             None if self.text.trim().is_empty() => 0.0,
             None if matches!(self.rotate, 90 | 270) => {
-                // Upright: the line runs across the tape, its height along it.
-                let size = self.size_px.unwrap_or_else(|| text::fit_size(font, &self.text, l.body.h(), f32::MAX / 4.0));
-                text::measure(font, &self.text, size).1
+                // Stacked: the widest letter spans the band, the lines run along the tape.
+                let stacked = self.stacked();
+                let size = self.size_px.unwrap_or_else(|| text::fit_size(font, &stacked, l.body.h(), f32::MAX / 4.0));
+                text::measure(font, &stacked, size).1
             }
             None => {
                 let size = self.size_px.unwrap_or_else(|| text::fit_size(font, &self.text, f32::MAX / 4.0, l.body.h()));
@@ -375,16 +385,16 @@ mod tests {
         let Some(font) = font() else { return };
         let icon_font = icons::font();
         for rot in [90u16, 270] {
-            let mut label = Label { text: "AB".into(), rotate: rot, ..Label::default() };
+            let mut label = Label { text: "ABC".into(), rotate: rot, ..Label::default() };
             label.length = label.natural_length(&font, &icon_font, None);
             let c = label.canvas(&font, &icon_font, None);
             let ink: Vec<(usize, usize)> = (0..c.height).flat_map(|y| (0..c.width).map(move |x| (x, y))).filter(|&(x, y)| c.get(x, y) >= 0.5).collect();
             assert!(!ink.is_empty(), "nothing drawn at {rot}");
             let h = ink.iter().map(|p| p.1).max().unwrap() - ink.iter().map(|p| p.1).min().unwrap();
             let w = ink.iter().map(|p| p.0).max().unwrap() - ink.iter().map(|p| p.0).min().unwrap();
-            // "AB" upright: taller (across the tape) than wide (along it).
-            assert!(h > w, "{rot}: {w}x{h}");
-            assert!(label.length < 200, "{rot}: length {}", label.length);
+            // "ABC" stacked: three letters one after another along the tape.
+            assert!(w > h, "{rot}: {w}x{h}");
+            assert!(label.length < 600, "{rot}: length {}", label.length);
         }
     }
 }

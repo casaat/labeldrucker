@@ -119,22 +119,23 @@ impl App {
             });
 
             ui.label(RichText::new("Textbereich fein einstellen").weak());
+            // Buttons, not sliders: on phones a slider got moved by scrolling over it.
             let band_mm = katasymbol_core::page::HEAD_DOTS as f32 / 8.0;
-            let fmt = move |v: f64| format!("{:.1} mm", v as f32 * band_mm).replace('.', ",");
-            ui.horizontal(|ui| {
-                ui.label("von oben");
-                let mut a = d.label.area_from;
-                if ui.add(egui::Slider::new(&mut a, 0.0..=0.9).custom_formatter(move |v, _| fmt(v))).changed() {
-                    d.label.area_from = a.min(d.label.area_to - 0.1);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("bis");
-                let mut z = d.label.area_to;
-                if ui.add(egui::Slider::new(&mut z, 0.1..=1.0).custom_formatter(move |v, _| fmt(v))).changed() {
-                    d.label.area_to = z.max(d.label.area_from + 0.1);
-                }
-            });
+            let step = 0.5 / band_mm; // 0.5 mm
+            for (name, top) in [("von oben", true), ("bis", false)] {
+                ui.horizontal(|ui| {
+                    ui.add_sized([62.0, 24.0], egui::Label::new(name));
+                    let (lo, hi) = if top { (0.0, d.label.area_to - 0.1) } else { (d.label.area_from + 0.1, 1.0) };
+                    let v = if top { &mut d.label.area_from } else { &mut d.label.area_to };
+                    if ui.add_enabled(*v - step >= lo - 1e-4, egui::Button::new(I_MINUS)).clicked() {
+                        *v = (*v - step).max(lo);
+                    }
+                    ui.label(RichText::new(format!("{:.1} mm", *v * band_mm).replace('.', ",")).monospace());
+                    if ui.add_enabled(*v + step <= hi + 1e-4, egui::Button::new(I_PLUS)).clicked() {
+                        *v = (*v + step).min(hi);
+                    }
+                });
+            }
         });
     }
 
@@ -200,11 +201,11 @@ impl App {
             }
         });
         ui.horizontal(|ui| {
-            row(ui, "Drehung");
+            row(ui, "Richtung");
             for (r, name, tip) in [
-                (0u16, "Quer".to_string(), "Text längs des Bands"),
-                (90, format!("Hoch {I_ARROW_UP}"), "Hochkant, von unten nach oben zu lesen"),
-                (270, format!("Hoch {I_ARROW_DOWN}"), "Hochkant, von oben nach unten zu lesen"),
+                (0u16, "Quer".to_string(), "Text normal längs des Bands"),
+                (90, format!("Senkrecht {I_ARROW_UP}"), "Buchstaben aufrecht untereinander – erster Buchstabe am Anfang des Bands"),
+                (270, format!("Senkrecht {I_ARROW_DOWN}"), "Buchstaben aufrecht untereinander – erster Buchstabe am Ende des Bands"),
             ] {
                 if ui.add(egui::Button::new(name).selected(d.label.rotate == r)).on_hover_text(tip).clicked() {
                     d.label.rotate = r;
