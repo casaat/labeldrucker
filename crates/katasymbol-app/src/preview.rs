@@ -17,6 +17,8 @@ impl App {
         }
         // No zoom control: the label always fits the width by itself.
         self.zoom = 1.0;
+        // Text and font first, then the label.
+        self.text_and_font(ui);
         // The label, then right under it the text and its most used settings.
         let avail = egui::vec2(ui.available_width(), if self.narrow { 125.0 } else { (ui.available_height() - 230.0).clamp(150.0, 320.0) });
         let mut out = egui::ScrollArea::horizontal().id_salt("label-scroll").auto_shrink([false, true]).show(ui, |ui| self.label_view(ui, avail));

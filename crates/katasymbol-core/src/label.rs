@@ -89,7 +89,7 @@ impl Default for Label {
 }
 
 /// Default blank space at each cut edge: 2 mm.
-pub const DEFAULT_END_MARGIN: f32 = 2.0 * DOTS_PER_MM as f32;
+pub const DEFAULT_END_MARGIN: f32 = 0.5 * DOTS_PER_MM as f32;
 
 /// Where things go, for a given length.
 struct Layout {

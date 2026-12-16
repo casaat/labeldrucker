@@ -1068,7 +1068,7 @@ impl App {
                 ui.label(RichText::new(I_COPY));
                 ui.add(egui::DragValue::new(&mut self.copies).range(1..=99).suffix("×"));
                 let can = !self.busy && self.page.is_some();
-                let w = if ui.available_width() >= 110.0 { ui.available_width() } else { 140.0 };
+                let w = if ui.available_width() >= 110.0 { ui.available_width() - 4.0 } else { 140.0 };
                 if ui.add_enabled(can, primary(format!("{I_PRINT}  Drucken")).min_size(egui::vec2(w, 36.0))).clicked() {
                     self.print();
                 }

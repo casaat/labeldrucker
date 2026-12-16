@@ -81,28 +81,7 @@ impl App {
         section(ui, I_FONT, "Text", |ui| {
             let d = &mut self.design;
 
-            // Font family with a filter.
             ui.horizontal(|ui| {
-                crate::keyboard::text_edit(ui, "font-filter", &mut self.font_filter, false, "Schrift suchen …", |t| {
-                    egui::TextEdit::singleline(t).desired_width(130.0)
-                });
-                let filter = self.font_filter.to_lowercase();
-                let families = &self.fonts.families;
-                egui::ComboBox::from_id_salt("family")
-                    .selected_text(RichText::new(&d.family).strong())
-                    .width(ui.available_width() - 8.0)
-                    .height(420.0)
-                    .show_ui(ui, |ui| {
-                        for f in families.iter().filter(|f| filter.is_empty() || f.to_lowercase().contains(&filter)) {
-                            ui.selectable_value(&mut d.family, f.clone(), f);
-                        }
-                    });
-            });
-
-            ui.horizontal(|ui| {
-                if toggle(ui, d.bold, I_BOLD, "Fett") {
-                    d.bold = !d.bold;
-                }
                 if toggle(ui, d.italic, I_ITALIC, "Kursiv") {
                     d.italic = !d.italic;
                 }
@@ -139,6 +118,36 @@ impl App {
         });
     }
 
+    /// Above the label: the text, and right under it the font.
+    pub fn text_and_font(&mut self, ui: &mut egui::Ui) {
+        if self.design.mode != Mode::Text {
+            return;
+        }
+        let d = &mut self.design;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(I_PENCIL).size(16.0)).on_hover_text("Text des Etiketts – antippen zum Ändern");
+            crate::keyboard::text_edit(ui, "label-text", &mut d.label.text, true, "Text eingeben … (Enter für neue Zeile)", |t| {
+                egui::TextEdit::multiline(t).font(egui::FontId::proportional(17.0)).desired_rows(1).desired_width(f32::INFINITY)
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(I_FONT).size(15.0)).on_hover_text("Schrift");
+            if toggle(ui, d.bold, I_BOLD, "Fett") {
+                d.bold = !d.bold;
+            }
+            let families = &self.fonts.families;
+            egui::ComboBox::from_id_salt("family")
+                .selected_text(RichText::new(&d.family).strong())
+                .width(ui.available_width() - 8.0)
+                .height(420.0)
+                .show_ui(ui, |ui| {
+                    for f in families {
+                        ui.selectable_value(&mut d.family, f.clone(), f);
+                    }
+                });
+        });
+    }
+
     /// Right under the label: the text and what is changed most often –
     /// size, which part of the band, top/middle/bottom.
     pub fn quick_controls(&mut self, ui: &mut egui::Ui) {
@@ -157,13 +166,6 @@ impl App {
             .filter(|r| *r > 0.1)
             .unwrap_or(0.9);
         let d = &mut self.design;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(I_PENCIL).size(16.0)).on_hover_text("Text des Etiketts – antippen zum Ändern");
-            crate::keyboard::text_edit(ui, "label-text", &mut d.label.text, true, "Text eingeben … (Enter für neue Zeile)", |t| {
-                egui::TextEdit::multiline(t).font(egui::FontId::proportional(17.0)).desired_rows(1).desired_width(f32::INFINITY)
-            });
-        });
-        ui.add_space(4.0);
         let row = |ui: &mut egui::Ui, name: &str| {
             ui.add_sized([62.0, 24.0], egui::Label::new(RichText::new(name).strong()));
         };
@@ -256,11 +258,17 @@ impl App {
             for (tag, name, tip) in [(b"wdth", "Breite", "Schmaler = kürzere Wörter"), (b"wght", "Stärke", "Strichstärke")] {
                 if let Some(a) = axes.iter().find(|a| &a.tag == tag) {
                     let v = if tag == b"wdth" { &mut d.stretch } else { &mut d.weight };
-                    let mut x = if *v > 0.0 { *v } else { a.default_value };
+                    let cur = if *v > 0.0 { *v } else { a.default_value };
+                    // −/+ instead of a slider (sliders moved when scrolling on phones).
+                    let step = if tag == b"wdth" { 5.0 } else { 50.0 };
                     ui.horizontal(|ui| {
-                        ui.add_sized([62.0, 24.0], egui::Label::new(RichText::new(name).strong()));
-                        if ui.add(egui::Slider::new(&mut x, a.min_value..=a.max_value).step_by(1.0)).on_hover_text(tip).changed() {
-                            *v = x;
+                        ui.add_sized([62.0, 24.0], egui::Label::new(RichText::new(name).strong())).on_hover_text(tip);
+                        if ui.add_enabled(cur > a.min_value + 0.01, egui::Button::new(I_MINUS)).clicked() {
+                            *v = (cur - step).max(a.min_value);
+                        }
+                        ui.label(RichText::new(format!("{cur:.0}")).monospace());
+                        if ui.add_enabled(cur < a.max_value - 0.01, egui::Button::new(I_PLUS)).clicked() {
+                            *v = (cur + step).min(a.max_value);
                         }
                         if *v > 0.0 && ui.small_button(I_UNDO).on_hover_text("Wie in der Schrift vorgesehen").clicked() {
                             *v = 0.0;
