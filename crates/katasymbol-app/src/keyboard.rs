@@ -54,7 +54,7 @@ pub fn blur(key: &'static str) {
 /// Call at the start of each frame.
 pub fn begin_frame(_ctx: &egui::Context) {
     #[cfg(target_arch = "wasm32")]
-    web::begin_frame();
+    web::begin_frame(_ctx.input(|i| i.pointer.any_pressed()));
 }
 
 /// Call at the end of each frame: hides the overlays of fields not shown.
@@ -92,8 +92,20 @@ mod web {
         })
     }
 
-    pub fn begin_frame() {
+    /// `touched`: the app itself was touched (not a field, which lies above
+    /// it). Then typing is over: the field lets go of the keyboard. On iPhones
+    /// it kept it, and the page kept scrolling back to a field scrolled away.
+    pub fn begin_frame(touched: bool) {
         USED.with(|u| u.borrow_mut().clear());
+        if touched {
+            FIELDS.with(|f| {
+                for field in f.borrow().values() {
+                    if is_focused(&field.el) {
+                        let _ = field.el.blur();
+                    }
+                }
+            });
+        }
     }
 
     pub fn end_frame() {
