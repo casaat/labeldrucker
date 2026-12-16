@@ -1050,8 +1050,8 @@ impl App {
                 let t = RichText::new(m).small();
                 ui.label(if *err { t.color(ui.visuals().error_fg_color) } else { t });
             }
-            // One row: density, copies, print – leaves room for the label.
-            ui.horizontal(|ui| {
+            // One row (wrapping on very narrow screens): density, copies, print.
+            ui.horizontal_wrapped(|ui| {
                 if self.kind == Kind::E16 {
                     ui.label(RichText::new(I_ADJUST)).on_hover_text("Dichte: 1 = hell, 7 = dunkel");
                     if ui.add_enabled(self.density > 1, egui::Button::new(I_MINUS)).clicked() {
@@ -1068,7 +1068,7 @@ impl App {
                 ui.label(RichText::new(I_COPY));
                 ui.add(egui::DragValue::new(&mut self.copies).range(1..=99).suffix("×"));
                 let can = !self.busy && self.page.is_some();
-                let w = ui.available_width().max(90.0);
+                let w = if ui.available_width() >= 110.0 { ui.available_width() } else { 140.0 };
                 if ui.add_enabled(can, primary(format!("{I_PRINT}  Drucken")).min_size(egui::vec2(w, 36.0))).clicked() {
                     self.print();
                 }

@@ -325,7 +325,9 @@ mod web {
         let focused = FIELDS.with(|f| f.borrow().get(key).is_some_and(|field| is_focused(&field.el)));
         // While typing, never hide the field (that would close the keyboard):
         // when the keyboard shrinks the window, scroll the field into view.
-        if focused && !whole {
+        // (Only when much of it is hidden: a field that can never show whole
+        // would otherwise keep the page scrolling without end.)
+        if focused && shown.height() < response.rect.height() * 0.6 {
             response.scroll_to_me(Some(egui::Align::Center));
             ctx.request_repaint();
         }

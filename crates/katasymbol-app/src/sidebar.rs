@@ -167,7 +167,7 @@ impl App {
         let row = |ui: &mut egui::Ui, name: &str| {
             ui.add_sized([62.0, 24.0], egui::Label::new(RichText::new(name).strong()));
         };
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             row(ui, "Größe");
             let mut auto = d.label.size_px.is_none();
             if toggle(ui, auto, &format!("{I_MAGIC} Auto"), "Schrift automatisch so groß, dass sie den Textbereich oben und unten ausfüllt") {
@@ -188,7 +188,7 @@ impl App {
                 }
             }
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             row(ui, "Teilung");
             const GAP: f32 = 0.0; // the text keeps 0.25 mm from every edge anyway
             let presets = [
@@ -204,7 +204,7 @@ impl App {
                 }
             }
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             row(ui, "Schrift");
             for (v, name, tip) in [
                 (VAlign::Top, "Oben", "Text an den oberen Rand des Textbereichs"),
@@ -216,7 +216,7 @@ impl App {
                 }
             }
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             row(ui, "Richtung");
             for (r, name, tip) in [
                 (0u16, "Quer".to_string(), "Text normal längs des Bands"),
