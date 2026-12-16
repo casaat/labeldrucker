@@ -15,15 +15,8 @@ impl App {
             self.length_toolbar(ui);
             ui.add_space(4.0);
         }
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Zoom").strong());
-            // Far left = whole label; to the right it grows and scrolls sideways.
-            ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(80.0);
-            ui.add(egui::Slider::new(&mut self.zoom, 1.0..=8.0).step_by(0.25).custom_formatter(|v, _| {
-                if v <= 1.0 { "Ganz".to_string() } else { format!("{v:.1}×").replace('.', ",") }
-            }))
-            .on_hover_text("Ganz links: ganzes Etikett. Nach rechts größer – dann seitlich schieben.");
-        });
+        // No zoom control: the label always fits the width by itself.
+        self.zoom = 1.0;
         // The label, then right under it the text and its most used settings.
         let avail = egui::vec2(ui.available_width(), if self.narrow { 125.0 } else { (ui.available_height() - 230.0).clamp(150.0, 320.0) });
         let mut out = egui::ScrollArea::horizontal().id_salt("label-scroll").auto_shrink([false, true]).show(ui, |ui| self.label_view(ui, avail));
@@ -135,16 +128,19 @@ impl App {
 
         // Pixels per mm: the whole label fits (long ones get small), times the
         // zoom; frozen while dragging.
-        let fit = ((avail.x - 70.0) / len_mm).min((avail.y - 110.0).max(60.0) / label_w_mm).clamp(0.3, 18.0);
+        // Room beside the label: just a little, unless the length handle
+        // (manual length) needs space on the right.
+        let side = if self.design.auto_length { 16.0 } else { 56.0 };
+        let fit = ((avail.x - side) / len_mm).min((avail.y - 110.0).max(60.0) / label_w_mm).clamp(0.3, 18.0);
         let scale = self.drag.map_or(fit * self.zoom, |(_, s, _)| s);
         let label_size = vec2(len_mm * scale, label_w_mm * scale);
 
-        let width = avail.x.max(label_size.x + 70.0);
+        let width = avail.x.max(label_size.x + side);
         // Phones: only as tall as label and ruler need, no empty band below.
         let height = if self.narrow { label_size.y + 72.0 } else { avail.y.max(label_size.y + 110.0) };
         let (area, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let top = area.min.y + 34.0;
-        let left = (area.center().x - label_size.x / 2.0).max(area.min.x + 10.0);
+        let left = (area.center().x - label_size.x / 2.0).max(area.min.x + 8.0);
         let label = Rect::from_min_size(pos2(left, top), label_size);
         let p = ui.painter_at(area);
         let v = ui.visuals().clone();
