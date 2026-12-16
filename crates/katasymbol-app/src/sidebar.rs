@@ -145,6 +145,17 @@ impl App {
         if self.design.mode != Mode::Text {
             return;
         }
+        // Letter height per font pixel for this text: capitals only fill the
+        // whole height, with lower case room is kept for descenders.
+        let ratio = self
+            .font
+            .as_ref()
+            .map(|(_, f)| {
+                let (up, down) = katasymbol_core::text::ink(f, &self.design.label.text, 100.0);
+                (up + down) / 100.0
+            })
+            .filter(|r| *r > 0.1)
+            .unwrap_or(0.9);
         let d = &mut self.design;
         ui.horizontal(|ui| {
             ui.label(RichText::new(I_PENCIL).size(16.0)).on_hover_text("Text des Etiketts – antippen zum Ändern");
@@ -159,22 +170,27 @@ impl App {
         ui.horizontal(|ui| {
             row(ui, "Größe");
             let mut auto = d.label.size_px.is_none();
-            if toggle(ui, auto, &format!("{I_MAGIC} Auto"), "Schriftgröße automatisch: so groß wie der Platz erlaubt") {
+            if toggle(ui, auto, &format!("{I_MAGIC} Auto"), "Schrift automatisch so groß, dass sie den Textbereich oben und unten ausfüllt") {
                 auto = !auto;
-                d.label.size_px = if auto { None } else { Some(48.0) };
+                d.label.size_px = if auto { None } else { Some(40.0 / ratio) };
             }
-            let mut size = d.label.size_px.unwrap_or(48.0);
-            let r = ui.add_enabled(
-                !auto,
-                egui::Slider::new(&mut size, 8.0..=96.0).step_by(1.0).custom_formatter(|v, _| format!("{:.1} mm", v / 8.0).replace('.', ",")),
-            );
-            if r.changed() {
-                d.label.size_px = Some(size);
+            // Letter height in mm (capitals, or capitals + descenders), in 0,5-mm steps.
+            if let Some(px) = d.label.size_px {
+                let mm = (px * ratio / 8.0 * 2.0).round() / 2.0;
+                let set = |mm: f32| Some((mm.clamp(0.5, 12.0) * 8.0) / ratio);
+                if ui.add_enabled(mm > 0.5, egui::Button::new(I_MINUS)).clicked() {
+                    d.label.size_px = set(mm - 0.5);
+                }
+                ui.label(RichText::new(format!("{mm:.1} mm").replace('.', ",")).monospace())
+                    .on_hover_text("Höhe der Buchstaben (bei Groß-/Kleinschreibung inkl. Unterlängen)");
+                if ui.add_enabled(mm < 12.0, egui::Button::new(I_PLUS)).clicked() {
+                    d.label.size_px = set(mm + 0.5);
+                }
             }
         });
         ui.horizontal(|ui| {
             row(ui, "Teilung");
-            const GAP: f32 = 4.0 / 96.0; // 0.5 mm clear of the fold
+            const GAP: f32 = 0.0; // the text keeps 0.25 mm from every edge anyway
             let presets = [
                 ("Voll", "Text über die ganze Höhe", 0.0, 1.0),
                 ("Obere ½", "Reiter: Text nur in der oberen Hälfte", 0.0, 0.5 - GAP),

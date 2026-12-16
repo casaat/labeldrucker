@@ -66,7 +66,7 @@ fn block_factor(n: usize) -> f32 {
 /// union of `text`'s glyph outlines and a reference with cap height (and
 /// descenders when the text has lower case), so lines of one size sit alike
 /// and fill their box.
-fn ink(font: &impl Font, text: &str, px: f32) -> (f32, f32) {
+pub fn ink(font: &impl Font, text: &str, px: f32) -> (f32, f32) {
     let scale = PxScale::from(px);
     let f = font.as_scaled(scale);
     let (mut up, mut down) = (0.0f32, 0.0f32);
