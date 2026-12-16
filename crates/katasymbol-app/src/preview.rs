@@ -124,7 +124,7 @@ impl App {
         }
     }
 
-    fn label_view(&mut self, ui: &mut egui::Ui, avail: egui::Vec2) {
+    pub(crate) fn label_view(&mut self, ui: &mut egui::Ui, avail: egui::Vec2) {
         let Some(tex) = self.preview.clone() else { return };
         let media = self.media();
         let page_w = self.page.as_ref().map_or(self.design.label.length, |p| p.width());
@@ -212,7 +212,8 @@ impl App {
             if !self.design.auto_length {
                 r.max.x -= 22.0; // leave the length handle free
             }
-            if crate::keyboard::direct_input(ui, "label-direct", &mut self.design.label.text, r) {
+            self.editing = crate::keyboard::direct_input(ui, "label-direct", &mut self.design.label.text, r);
+            if self.editing {
                 ui.painter().rect_stroke(label.expand(3.0), 6, Stroke::new(2.0_f32, ACCENT), egui::StrokeKind::Outside);
                 ui.ctx().request_repaint();
             }

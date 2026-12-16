@@ -37,6 +37,7 @@ pub const I_CUT: &str = "\u{f0c4}";
 pub const I_LINK: &str = "\u{f0c1}";
 pub const I_PENCIL: &str = "\u{f040}";
 pub const I_DOWNLOAD: &str = "\u{f019}";
+pub const I_CHECK: &str = "\u{f00c}";
 pub const I_ARROW_UP: &str = "\u{f062}";
 pub const I_ARROW_DOWN: &str = "\u{f063}";
 

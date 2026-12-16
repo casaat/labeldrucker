@@ -43,6 +43,14 @@ pub fn direct_input(ui: &mut egui::Ui, key: &'static str, text: &mut String, rec
     }
 }
 
+/// Take the keyboard away from field `key` (browser only).
+pub fn blur(key: &'static str) {
+    #[cfg(target_arch = "wasm32")]
+    web::blur(key);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = key;
+}
+
 /// Call at the start of each frame.
 pub fn begin_frame(_ctx: &egui::Context) {
     #[cfg(target_arch = "wasm32")]
@@ -194,6 +202,14 @@ mod web {
 
     fn css(c: egui::Color32) -> String {
         format!("rgba({},{},{},{:.3})", c.r(), c.g(), c.b(), f32::from(c.a()) / 255.0)
+    }
+
+    pub fn blur(key: &'static str) {
+        FIELDS.with(|f| {
+            if let Some(field) = f.borrow().get(key) {
+                let _ = field.el.blur();
+            }
+        });
     }
 
     pub fn direct(ui: &mut egui::Ui, key: &'static str, text: &mut String, rect: egui::Rect) -> bool {

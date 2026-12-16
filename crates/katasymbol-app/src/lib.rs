@@ -246,6 +246,8 @@ pub struct App {
     /// Text, zoom and length last shown: when they change, the zoomed
     /// label is scrolled back to its middle.
     view_key: String,
+    /// Typing straight into the label (phones then show just the label).
+    editing: bool,
     addr: String,
     density: u8,
     copies: u32,
@@ -362,6 +364,7 @@ impl App {
             drag: None,
             zoom: 1.0,
             view_key: String::new(),
+            editing: false,
             addr,
             density: saved.density.clamp(1, 7),
             copies: saved.copies.clamp(1, 99),
@@ -1172,10 +1175,29 @@ impl eframe::App for App {
         egui::TopBottomPanel::top("top")
             .frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(bar))
             .show(ctx, |ui| self.top_bar(ui));
-        egui::TopBottomPanel::bottom("bottom")
-            .frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(bar))
-            .show(ctx, |ui| self.bottom_bar(ui));
-        if self.narrow {
+        // Typing into the label on a phone: only the label, whole and in the
+        // middle, above the keyboard – nothing that could push it away.
+        let editing = self.narrow && self.editing;
+        if !editing {
+            egui::TopBottomPanel::bottom("bottom")
+                .frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(bar))
+                .show(ctx, |ui| self.bottom_bar(ui));
+        }
+        if editing {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::central_panel(&ctx.style()).inner_margin(egui::Margin::same(10)))
+                .show(ctx, |ui| {
+                    self.zoom = 1.0;
+                    let avail = egui::vec2(ui.available_width(), (ui.available_height() - 60.0).clamp(120.0, 240.0));
+                    self.label_view(ui, avail);
+                    ui.vertical_centered(|ui| {
+                        if ui.add(egui::Button::new(format!("{I_CHECK}  Fertig")).min_size(egui::vec2(140.0, 40.0))).clicked() {
+                            keyboard::blur("label-direct");
+                            self.editing = false;
+                        }
+                    });
+                });
+        } else if self.narrow {
             egui::CentralPanel::default()
                 .frame(egui::Frame::central_panel(&ctx.style()).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| {
