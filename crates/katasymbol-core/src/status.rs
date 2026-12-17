@@ -38,20 +38,24 @@ impl Status {
     }
 
     /// A human-readable error, if the printer is in a state that stops printing.
+    /// (A roll whose chip could not be read does not stop it: see [`Self::warning`].)
     pub fn error(&self) -> Option<&'static str> {
         if self.cover_open {
-            Some("cover open")
+            Some("Deckel offen")
         } else if self.label_not_installed {
-            Some("no label roll installed")
-        } else if self.label_rw_error {
-            Some("label could not be read")
+            Some("keine Etikettenrolle eingelegt")
         } else if self.label_end {
-            Some("labels used up")
+            Some("Etiketten aufgebraucht")
         } else if self.head_hot {
-            Some("print head too hot")
+            Some("Druckkopf zu heiß – kurz abkühlen lassen")
         } else {
             None
         }
+    }
+
+    /// Something worth saying that does not stop printing.
+    pub fn warning(&self) -> Option<&'static str> {
+        self.label_rw_error.then_some("Chip der Etikettenrolle nicht gelesen – Rolle ggf. neu einsetzen")
     }
 }
 
