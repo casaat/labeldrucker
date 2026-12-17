@@ -168,9 +168,10 @@ impl App {
         let _ = any;
     }
 
-    /// Under the label: the text field (then the settings rows).
+    /// Under the label: a text field – only in the desktop program. In the
+    /// browser one types straight into the label.
     pub fn text_field(&mut self, ui: &mut egui::Ui) {
-        if self.design.mode != Mode::Text {
+        if self.design.mode != Mode::Text || cfg!(target_arch = "wasm32") {
             return;
         }
         let d = &mut self.design;

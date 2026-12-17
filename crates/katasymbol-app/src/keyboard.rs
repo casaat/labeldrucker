@@ -99,8 +99,10 @@ mod web {
         USED.with(|u| u.borrow_mut().clear());
         if touched {
             FIELDS.with(|f| {
-                for field in f.borrow().values() {
-                    if is_focused(&field.el) {
+                // Typing into the label stays on while its settings are
+                // tapped; it ends with "Fertig" or the keyboard's own key.
+                for (key, field) in f.borrow().iter() {
+                    if *key != "label-direct" && is_focused(&field.el) {
                         let _ = field.el.blur();
                     }
                 }

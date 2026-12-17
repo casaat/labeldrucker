@@ -140,7 +140,7 @@ impl App {
 
         let width = avail.x.max(label_size.x + side);
         // Phones: only as tall as label and ruler need, no empty band below.
-        let height = if self.narrow { label_size.y + 72.0 } else { avail.y.max(label_size.y + 110.0) };
+        let height = if self.narrow { label_size.y + 58.0 } else { avail.y.max(label_size.y + 110.0) };
         let (area, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let top = area.min.y + 34.0;
         let left = (area.center().x - label_size.x / 2.0).max(area.min.x + 8.0);
@@ -239,16 +239,18 @@ impl App {
     }
 
     fn ruler(&self, p: &egui::Painter, v: &egui::Visuals, label: Rect, scale: f32, len_mm: f32) {
-        let y = label.max.y + 12.0;
+        // Phones: a small ruler right under the label.
+        let k = if self.narrow { 0.6 } else { 1.0 };
+        let y = label.max.y + 12.0 * k;
         let color = v.weak_text_color();
         // Fewer ticks and numbers when the label is drawn small (long labels).
         let every = if scale < 1.0 { 100 } else if scale < 2.0 { 50 } else if scale < 4.0 { 20 } else { 10 };
         for mm in 0..=(len_mm + 0.1).floor() as i32 {
             let x = label.min.x + mm as f32 * scale;
             let h = if mm % 10 == 0 && scale >= 1.0 || mm % every == 0 { 9.0 } else if mm % 5 == 0 && scale >= 2.0 { 6.0 } else if scale >= 4.0 { 3.0 } else { continue };
-            p.line_segment([pos2(x, y), pos2(x, y + h)], Stroke::new(1.0_f32, color));
+            p.line_segment([pos2(x, y), pos2(x, y + h * k)], Stroke::new(1.0_f32, color));
             if mm % every == 0 {
-                p.text(pos2(x, y + 11.0), egui::Align2::CENTER_TOP, mm.to_string(), egui::FontId::proportional(10.5), color);
+                p.text(pos2(x, y + 11.0 * k), egui::Align2::CENTER_TOP, mm.to_string(), egui::FontId::proportional(10.5 * k.max(0.85)), color);
             }
         }
         p.line_segment([pos2(label.min.x, y), pos2(label.max.x, y)], Stroke::new(1.0_f32, color));

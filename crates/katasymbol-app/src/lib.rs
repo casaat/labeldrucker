@@ -1202,10 +1202,13 @@ impl eframe::App for App {
                 .frame(egui::Frame::central_panel(&ctx.style()).inner_margin(egui::Margin::same(10)))
                 .show(ctx, |ui| {
                     self.zoom = 1.0;
-                    let avail = egui::vec2(ui.available_width(), (ui.available_height() - 60.0).clamp(120.0, 240.0));
+                    let avail = egui::vec2(ui.available_width(), 125.0);
                     self.label_view(ui, avail);
+                    // The settings stay at hand while typing.
+                    self.quick_controls(ui);
+                    ui.add_space(4.0);
                     ui.vertical_centered(|ui| {
-                        if ui.add(egui::Button::new(format!("{I_CHECK}  Fertig")).min_size(egui::vec2(140.0, 40.0))).clicked() {
+                        if ui.add(egui::Button::new(format!("{I_CHECK}  Fertig")).min_size(egui::vec2(140.0, 34.0))).clicked() {
                             keyboard::blur("label-direct");
                             self.editing = false;
                         }
