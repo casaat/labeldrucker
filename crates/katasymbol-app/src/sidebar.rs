@@ -75,8 +75,9 @@ impl App {
         self.frame_section(ui);
     }
 
+    /// The text fine-tuning, always open (no header to fold it away).
     pub fn text_section(&mut self, ui: &mut egui::Ui) {
-        section(ui, I_FONT, "Text", |ui| {
+        ui.vertical(|ui| {
             let d = &mut self.design;
 
             ui.horizontal(|ui| {
@@ -251,12 +252,12 @@ impl App {
                 }
             }
         });
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             row(ui, "Richtung");
             for (r, name, tip) in [
                 (0u16, "Quer".to_string(), "Text normal längs des Bands"),
-                (90, format!("Senkrecht {I_ARROW_UP}"), "Buchstaben aufrecht untereinander – erster Buchstabe am Anfang des Bands"),
-                (270, format!("Senkrecht {I_ARROW_DOWN}"), "Buchstaben aufrecht untereinander – erster Buchstabe am Ende des Bands"),
+                (90, format!("Senkr. {I_ARROW_UP}"), "Senkrecht: Buchstaben aufrecht untereinander – erster Buchstabe am Anfang des Bands"),
+                (270, format!("Senkr. {I_ARROW_DOWN}"), "Senkrecht: Buchstaben aufrecht untereinander – erster Buchstabe am Ende des Bands"),
             ] {
                 if ui.add(egui::Button::new(name).selected(d.label.rotate == r)).on_hover_text(tip).clicked() {
                     d.label.rotate = r;
