@@ -117,6 +117,66 @@ impl App {
         });
     }
 
+    /// One or two lines; for two: a field per line, size of line 2, gap.
+    pub fn two_line_block(&mut self, ui: &mut egui::Ui) {
+        if self.design.mode != Mode::Text {
+            return;
+        }
+        let d = &mut self.design;
+        let name = |ui: &mut egui::Ui, n: &str| {
+            ui.add_sized([62.0, 24.0], egui::Label::new(RichText::new(n).strong()));
+        };
+        let two = d.label.text.contains('\n');
+        ui.horizontal(|ui| {
+            name(ui, "Zeilen");
+            if ui.add(egui::Button::new("1 Zeile").selected(!two)).on_hover_text("Alles in einer Zeile").clicked() && two {
+                d.label.text = d.label.text.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+            }
+            if ui.add(egui::Button::new("2 Zeilen").selected(two)).on_hover_text("Zwei Zeilen übereinander").clicked() && !two {
+                d.label.text = format!("{}\n", d.label.text.trim());
+            }
+        });
+        if !two {
+            return;
+        }
+        let (mut a, mut b) = match d.label.text.split_once('\n') {
+            Some((a, b)) => (a.to_string(), b.replace('\n', " ")),
+            None => (d.label.text.clone(), String::new()),
+        };
+        let (a0, b0) = (a.clone(), b.clone());
+        for (key, n, t) in [("line-1", "Zeile 1", &mut a), ("line-2", "Zeile 2", &mut b)] {
+            ui.horizontal(|ui| {
+                name(ui, n);
+                crate::keyboard::text_edit(ui, key, t, false, "Text …", |t| {
+                    egui::TextEdit::singleline(t).font(egui::FontId::proportional(16.0)).desired_width(f32::INFINITY)
+                });
+            });
+        }
+        if a != a0 || b != b0 {
+            d.label.text = format!("{}\n{}", a.replace('\n', " "), b);
+        }
+        ui.horizontal(|ui| {
+            name(ui, "Größe 2");
+            for (r, label) in [(1.0, "gleich"), (0.8, "80 %"), (0.6, "60 %")] {
+                if ui.add(egui::Button::new(label).selected((d.label.line2_scale - r).abs() < 0.01)).on_hover_text("Größe der zweiten Zeile").clicked() {
+                    d.label.line2_scale = r;
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            name(ui, "Abstand");
+            let g = &mut d.label.line_gap;
+            if ui.add_enabled(*g > 0.001, egui::Button::new(I_MINUS)).clicked() {
+                *g = (*g - 0.05).max(0.0);
+            }
+            ui.label(RichText::new(format!("{:.0} %", *g * 100.0)).monospace()).on_hover_text("Abstand zwischen den Zeilen, bezogen auf die Höhe der ersten");
+            if ui.add_enabled(*g < 0.6, egui::Button::new(I_PLUS)).clicked() {
+                *g = (*g + 0.05).min(0.6);
+            }
+        });
+        ui.separator();
+    }
+
     /// Above the label: the font, and for variable fonts (e.g. Bahnschrift)
     /// width and weight on one row – nothing for other fonts.
     pub fn font_block(&mut self, ui: &mut egui::Ui) {

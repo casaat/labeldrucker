@@ -39,7 +39,10 @@ impl App {
         }
         if self.narrow {
             ui.separator();
+            self.two_line_block(ui);
             self.length_toolbar(ui);
+        } else {
+            self.two_line_block(ui);
         }
     }
 
@@ -213,7 +216,8 @@ impl App {
         self.drag_handle(ui, label, scale, len_mm);
 
         // Tap the label and type: the text changes right in the label.
-        if self.design.mode == Mode::Text {
+        // (Not with two lines: those are typed in their own fields.)
+        if self.design.mode == Mode::Text && !self.design.label.text.contains('\n') {
             let mut r = label;
             if !self.design.auto_length {
                 r.max.x -= 22.0; // leave the length handle free

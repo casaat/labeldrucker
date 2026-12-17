@@ -38,6 +38,10 @@ pub struct Label {
     /// 0 = normal text along the tape, 90 = the first letter at the start
     /// of the tape, 270 = at its end. Each letter stands upright then.
     pub rotate: u16,
+    /// Two lines: size of the second line against the first (1 = same).
+    pub line2_scale: f32,
+    /// Two lines: gap between them, as a share of the first line's height.
+    pub line_gap: f32,
     /// Fixed font size in dots; `None` fits the text to the space.
     pub size_px: Option<f32>,
     pub icon_left: Option<char>,
@@ -72,6 +76,8 @@ impl Default for Label {
             align: Align::Center,
             valign: VAlign::Center,
             rotate: 0,
+            line2_scale: 1.0,
+            line_gap: 0.15,
             size_px: None,
             icon_left: None,
             icon_right: None,
@@ -108,6 +114,36 @@ impl Label {
     /// stacked letters.
     fn stacked(&self) -> String {
         self.text.chars().filter(|c| *c != '\n' && *c != '\r').map(|c| if c == ' ' { String::new() } else { c.to_string() }).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The two lines, when the text has exactly two (and runs along the tape).
+    pub fn two_lines(&self) -> Option<(String, String)> {
+        if matches!(self.rotate, 90 | 270) {
+            return None;
+        }
+        let lines: Vec<&str> = self.text.trim_end_matches(['\n', '\r']).lines().collect();
+        (lines.len() == 2 && !lines.iter().all(|l| l.trim().is_empty())).then(|| (lines[0].to_string(), lines[1].to_string()))
+    }
+
+    /// Two lines in `w` × `h`: font size of line 1, height of line 1, gap,
+    /// height of line 2. Both lines share one ink height (capitals only:
+    /// no room for descenders), so they fill the box top to bottom.
+    fn two_line_metrics(&self, font: &impl Font, w: f32, h: f32) -> (f32, f32, f32, f32) {
+        const P: f32 = 100.0;
+        let (a, b) = self.two_lines().unwrap_or_default();
+        let r = self.line2_scale.clamp(0.3, 1.5);
+        let g = self.line_gap.clamp(0.0, 1.0);
+        let (up, down) = text::ink(font, &format!("{a}{b}"), P);
+        let unit = (up + down) / P; // ink height per px of font size
+        let s = self.size_px.unwrap_or_else(|| {
+            let by_h = h / (unit * (1.0 + g + r));
+            let w1 = text::measure(font, &a, P).0 / P;
+            let w2 = text::measure(font, &b, P).0 / P * r;
+            let by_w = if w1.max(w2) > 0.0 { w / w1.max(w2) } else { by_h };
+            by_h.min(by_w)
+        });
+        let h1 = unit * s;
+        (s, h1, g * h1, h1 * r)
     }
 
     /// The rows of the band the content may use (top, bottom), in dots.
@@ -230,6 +266,23 @@ impl Label {
                     }
                 }
             }
+            None if self.two_lines().is_some() => {
+                let (a, b) = self.two_lines().unwrap_or_default();
+                let (s, h1, gap, h2) = self.two_line_metrics(font, l.body.w(), l.body.h());
+                let r = self.line2_scale.clamp(0.3, 1.5);
+                let block = h1 + gap + h2;
+                let free = (l.body.h() - block).max(0.0);
+                let y0 = l.body.y0
+                    + match self.valign {
+                        VAlign::Top => 0.0,
+                        VAlign::Center => free / 2.0,
+                        VAlign::Bottom => free,
+                    };
+                let r1 = Rect::new(l.body.x0, y0, l.body.x1, y0 + h1);
+                let r2 = Rect::new(l.body.x0, y0 + h1 + gap, l.body.x1, y0 + h1 + gap + h2);
+                text::draw_v(&mut c, font, &a, r1, Some(s), self.align, VAlign::Center);
+                text::draw_v(&mut c, font, &b, r2, Some(s * r), self.align, VAlign::Center);
+            }
             None if !self.text.trim().is_empty() => {
                 text::draw_v(&mut c, font, &self.text, l.body, self.size_px, self.align, self.valign);
             }
@@ -256,6 +309,12 @@ impl Label {
             Some(p) if p.height > 0 => p.width as f32 * l.body.h() / p.height as f32,
             Some(_) => 0.0,
             None if self.text.trim().is_empty() => 0.0,
+            None if self.two_lines().is_some() => {
+                let (a, b) = self.two_lines().unwrap_or_default();
+                let (s, ..) = self.two_line_metrics(font, f32::MAX / 4.0, l.body.h());
+                let r = self.line2_scale.clamp(0.3, 1.5);
+                text::measure(font, &a, s).0.max(text::measure(font, &b, s * r).0)
+            }
             None if matches!(self.rotate, 90 | 270) => {
                 // Stacked: the widest letter spans the band, the lines run along the tape.
                 let stacked = self.stacked();
@@ -396,5 +455,18 @@ mod tests {
             assert!(w > h, "{rot}: {w}x{h}");
             assert!(label.length < 600, "{rot}: length {}", label.length);
         }
+    }
+
+    #[test]
+    fn two_lines_fill_and_stack() {
+        let Some(font) = font() else { return };
+        let icon_font = icons::font();
+        let mut label = Label { text: "BKK\nRENTE".into(), ..Label::default() };
+        label.length = label.natural_length(&font, &icon_font, None);
+        let c = label.canvas(&font, &icon_font, None);
+        let rows: Vec<usize> = (0..c.height).filter(|&y| (0..c.width).any(|x| c.get(x, y) >= 0.5)).collect();
+        assert!(rows[0] <= 6 && *rows.last().unwrap() >= 89, "two lines {}..{}", rows[0], rows.last().unwrap());
+        // A gap with no ink between the lines.
+        assert!((20..76).any(|y| !rows.contains(&y)), "no gap between the lines");
     }
 }
