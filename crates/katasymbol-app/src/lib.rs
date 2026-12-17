@@ -984,7 +984,7 @@ impl App {
         } else {
             (Color32::GRAY, "Nicht verbunden – tippen zum Verbinden")
         };
-        let b = egui::Button::new(RichText::new(I_BLUETOOTH).size(19.0).color(color)).min_size(egui::vec2(40.0, 34.0));
+        let b = egui::Button::new(RichText::new(I_BLUETOOTH).size(14.0).color(color)).min_size(egui::vec2(30.0, 26.0));
         if ui.add_enabled(!self.busy, b).on_hover_text(tip).clicked() {
             if self.connected {
                 self.device_name = None;
@@ -1050,8 +1050,8 @@ impl App {
                 let t = RichText::new(m).small();
                 ui.label(if *err { t.color(ui.visuals().error_fg_color) } else { t });
             }
-            // One row (wrapping on very narrow screens): density, copies, print.
-            ui.horizontal_wrapped(|ui| {
+            // One row: density, copies, print.
+            ui.horizontal(|ui| {
                 if self.kind == Kind::E16 {
                     ui.label(RichText::new(I_ADJUST)).on_hover_text("Dichte: 1 = hell, 7 = dunkel");
                     if ui.add_enabled(self.density > 1, egui::Button::new(I_MINUS)).clicked() {
@@ -1068,7 +1068,7 @@ impl App {
                 ui.label(RichText::new(I_COPY));
                 ui.add(egui::DragValue::new(&mut self.copies).range(1..=99).suffix("×"));
                 let can = !self.busy && self.page.is_some();
-                let w = if ui.available_width() >= 110.0 { ui.available_width() - 4.0 } else { 140.0 };
+                let w = (ui.available_width() - 2.0).max(90.0);
                 if ui.add_enabled(can, primary(format!("{I_PRINT}  Drucken")).min_size(egui::vec2(w, 36.0))).clicked() {
                     self.print();
                 }
@@ -1185,7 +1185,7 @@ impl eframe::App for App {
         // Phones and narrow windows: one scrolling column, preview on top.
         // Phones held sideways are wide but short: they get the scrolling column too.
         self.narrow = ctx.screen_rect().width() < 760.0 || ctx.screen_rect().height() < 520.0;
-        let bar = egui::Margin::symmetric(if self.narrow { 10 } else { 14 }, if self.narrow { 8 } else { 10 });
+        let bar = egui::Margin::symmetric(if self.narrow { 8 } else { 14 }, if self.narrow { 4 } else { 10 });
         egui::TopBottomPanel::top("top")
             .frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(bar))
             .show(ctx, |ui| self.top_bar(ui));

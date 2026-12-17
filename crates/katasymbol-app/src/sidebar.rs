@@ -118,20 +118,15 @@ impl App {
         });
     }
 
-    /// Above the label: the text, and right under it the font.
-    pub fn text_and_font(&mut self, ui: &mut egui::Ui) {
+    /// Above the label: the font, and for variable fonts (e.g. Bahnschrift)
+    /// width and weight on one row – nothing for other fonts.
+    pub fn font_block(&mut self, ui: &mut egui::Ui) {
         if self.design.mode != Mode::Text {
             return;
         }
+        let axes = self.font.as_ref().map(|(_, f)| katasymbol_core::text::VariableFont::variations(f)).unwrap_or_default();
         let d = &mut self.design;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(I_PENCIL).size(16.0)).on_hover_text("Text des Etiketts – antippen zum Ändern");
-            crate::keyboard::text_edit(ui, "label-text", &mut d.label.text, true, "Text eingeben … (Enter für neue Zeile)", |t| {
-                egui::TextEdit::multiline(t).font(egui::FontId::proportional(17.0)).desired_rows(1).desired_width(f32::INFINITY)
-            });
-        });
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(I_FONT).size(15.0)).on_hover_text("Schrift");
             if toggle(ui, d.bold, I_BOLD, "Fett") {
                 d.bold = !d.bold;
             }
@@ -145,6 +140,45 @@ impl App {
                         ui.selectable_value(&mut d.family, f.clone(), f);
                     }
                 });
+        });
+        let mut any = false;
+        ui.horizontal_wrapped(|ui| {
+            for (tag, name, tip) in [(b"wdth", "Breite", "Schmaler = kürzere Wörter"), (b"wght", "Dicke", "Strichstärke")] {
+                let Some(a) = axes.iter().find(|a| &a.tag == tag) else { continue };
+                any = true;
+                let v = if tag == b"wdth" { &mut d.stretch } else { &mut d.weight };
+                let cur = if *v > 0.0 { *v } else { a.default_value };
+                let step = if tag == b"wdth" { 5.0 } else { 50.0 };
+                ui.label(RichText::new(name).strong()).on_hover_text(tip);
+                if ui.add_enabled(cur > a.min_value + 0.01, egui::Button::new(I_MINUS)).clicked() {
+                    *v = (cur - step).max(a.min_value);
+                }
+                if ui.add(egui::Label::new(RichText::new(format!("{cur:.0}")).monospace()).sense(egui::Sense::click()))
+                    .on_hover_text("Doppelt tippen: wie in der Schrift vorgesehen")
+                    .double_clicked()
+                {
+                    *v = 0.0;
+                }
+                if ui.add_enabled(cur < a.max_value - 0.01, egui::Button::new(I_PLUS)).clicked() {
+                    *v = (cur + step).min(a.max_value);
+                }
+                ui.add_space(8.0);
+            }
+        });
+        let _ = any;
+    }
+
+    /// Under the label: the text field (then the settings rows).
+    pub fn text_field(&mut self, ui: &mut egui::Ui) {
+        if self.design.mode != Mode::Text {
+            return;
+        }
+        let d = &mut self.design;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(I_PENCIL).size(15.0)).on_hover_text("Text des Etiketts – antippen zum Ändern");
+            crate::keyboard::text_edit(ui, "label-text", &mut d.label.text, true, "Text eingeben … (Enter für neue Zeile)", |t| {
+                egui::TextEdit::multiline(t).font(egui::FontId::proportional(17.0)).desired_rows(1).desired_width(f32::INFINITY)
+            });
         });
     }
 
@@ -252,30 +286,7 @@ impl App {
                 }
             });
 
-            // Variable fonts (e.g. Bahnschrift): width and weight sliders.
-            let axes = self.font.as_ref().map(|(_, f)| katasymbol_core::text::VariableFont::variations(f)).unwrap_or_default();
             let d = &mut self.design;
-            for (tag, name, tip) in [(b"wdth", "Breite", "Schmaler = kürzere Wörter"), (b"wght", "Stärke", "Strichstärke")] {
-                if let Some(a) = axes.iter().find(|a| &a.tag == tag) {
-                    let v = if tag == b"wdth" { &mut d.stretch } else { &mut d.weight };
-                    let cur = if *v > 0.0 { *v } else { a.default_value };
-                    // −/+ instead of a slider (sliders moved when scrolling on phones).
-                    let step = if tag == b"wdth" { 5.0 } else { 50.0 };
-                    ui.horizontal(|ui| {
-                        ui.add_sized([62.0, 24.0], egui::Label::new(RichText::new(name).strong())).on_hover_text(tip);
-                        if ui.add_enabled(cur > a.min_value + 0.01, egui::Button::new(I_MINUS)).clicked() {
-                            *v = (cur - step).max(a.min_value);
-                        }
-                        ui.label(RichText::new(format!("{cur:.0}")).monospace());
-                        if ui.add_enabled(cur < a.max_value - 0.01, egui::Button::new(I_PLUS)).clicked() {
-                            *v = (cur + step).min(a.max_value);
-                        }
-                        if *v > 0.0 && ui.small_button(I_UNDO).on_hover_text("Wie in der Schrift vorgesehen").clicked() {
-                            *v = 0.0;
-                        }
-                    });
-                }
-            }
 
             // Overview: every font with the label's text (first line).
             let sample: String = {
