@@ -32,6 +32,11 @@ impl App {
         }
         self.text_field(ui);
         self.quick_controls(ui);
+        // The text fine-tuning block right under the label and its ruler.
+        if self.design.mode == Mode::Text {
+            ui.add_space(4.0);
+            self.text_section(ui);
+        }
         if self.narrow {
             ui.separator();
             self.length_toolbar(ui);

@@ -62,10 +62,8 @@ impl App {
     /// All design sections for the current content type.
     pub fn sections(&mut self, ui: &mut egui::Ui) {
         match self.design.mode {
-            Mode::Text => {
-                self.text_section(ui);
-                self.fonts_section(ui);
-            }
+            // The text block itself sits under the label (preview).
+            Mode::Text => self.fonts_section(ui),
             Mode::Image => self.image_section(ui),
             Mode::Test => {
                 ui.add_space(8.0);
@@ -77,7 +75,7 @@ impl App {
         self.frame_section(ui);
     }
 
-    fn text_section(&mut self, ui: &mut egui::Ui) {
+    pub fn text_section(&mut self, ui: &mut egui::Ui) {
         section(ui, I_FONT, "Text", |ui| {
             let d = &mut self.design;
 
