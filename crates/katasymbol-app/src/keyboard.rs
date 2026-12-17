@@ -232,7 +232,9 @@ mod web {
         let (typed, focused) = FIELDS.with(|f| {
             let mut f = f.borrow_mut();
             if !f.contains_key(key) {
-                if let Some(mut field) = create(&ctx, true, "") {
+                // One line: the keyboard's Enter key ends typing instead of
+                // adding a line break (which pushed capitals off centre).
+                if let Some(mut field) = create(&ctx, false, "") {
                     // Nothing of the field shows: the label itself is the view.
                     let s = field.el.style();
                     for (k, v) in [

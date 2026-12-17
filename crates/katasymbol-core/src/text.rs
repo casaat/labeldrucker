@@ -72,7 +72,8 @@ pub fn ink(font: &impl Font, text: &str, px: f32) -> (f32, f32) {
     let (mut up, mut down) = (0.0f32, 0.0f32);
     // Capitals only: no room kept for descenders, so they fill the box.
     let reference = if text.chars().any(char::is_lowercase) { "Hgjpqy" } else { "H" };
-    for c in text.chars().chain(reference.chars()) {
+    // Control characters (a stray line break) would count as a box.
+    for c in text.chars().filter(|c| !c.is_control()).chain(reference.chars()) {
         let g = f.glyph_id(c).with_scale_and_position(scale, point(0.0, 0.0));
         if let Some(o) = font.outline_glyph(g) {
             let b = o.px_bounds();
