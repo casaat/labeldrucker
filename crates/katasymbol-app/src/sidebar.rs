@@ -117,6 +117,53 @@ impl App {
         });
     }
 
+    /// Saved settings ("profiles"): a button per profile showing its last
+    /// text – tapping loads it with an empty label; "+ Profil" saves.
+    pub fn profiles_block(&mut self, ui: &mut egui::Ui) {
+        let mut load = None;
+        let mut delete = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(I_BOOKMARK)).on_hover_text("Profile: gespeicherte Druckeinstellungen");
+            for p in &self.profiles {
+                let on = self.active_profile.as_deref() == Some(p.name.as_str());
+                let last: String = p.last.chars().take(14).collect();
+                let text = if last.is_empty() { p.name.clone() } else { format!("{}  · {last}", p.name) };
+                if ui.add(egui::Button::new(text).selected(on)).on_hover_text("Profil laden – mit leerem Etikett").clicked() {
+                    load = Some(p.name.clone());
+                }
+                if on && ui.small_button(I_TIMES).on_hover_text("Dieses Profil löschen").clicked() {
+                    delete = Some(p.name.clone());
+                }
+            }
+            let b = egui::Button::new(format!("{I_PLUS} Profil")).selected(self.profile_entry);
+            if ui.add(b).on_hover_text("Die jetzigen Einstellungen als Profil speichern").clicked() {
+                self.profile_entry = !self.profile_entry;
+                self.profile_name = self.active_profile.clone().unwrap_or_default();
+            }
+        });
+        if let Some(n) = load {
+            self.load_profile(&n);
+        }
+        if let Some(n) = delete {
+            self.profiles.retain(|p| p.name != n);
+            self.active_profile = None;
+        }
+        if self.profile_entry {
+            ui.horizontal(|ui| {
+                let w = (ui.available_width() - 120.0).max(120.0);
+                crate::keyboard::text_edit(ui, "profile-name", &mut self.profile_name, false, "Profilname, z. B. Reiter", |t| {
+                    egui::TextEdit::singleline(t).desired_width(w)
+                });
+                let ok = !self.profile_name.trim().is_empty();
+                if ui.add_enabled(ok, egui::Button::new(format!("{I_CHECK}  Speichern"))).clicked() {
+                    let n = self.profile_name.clone();
+                    self.save_profile(&n);
+                    self.profile_entry = false;
+                }
+            });
+        }
+    }
+
     /// One or two lines; for two: a field per line, size of line 2, gap.
     pub fn two_line_block(&mut self, ui: &mut egui::Ui) {
         if self.design.mode != Mode::Text {

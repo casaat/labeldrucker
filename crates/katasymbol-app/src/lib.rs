@@ -91,6 +91,16 @@ pub enum Slot {
     Right,
 }
 
+/// Saved print settings under a name (e.g. "Reiter"), and the last text
+/// printed with them.
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Profile {
+    pub name: String,
+    pub design: Design,
+    pub last: String,
+}
+
 /// Everything that determines the printed page.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -158,6 +168,7 @@ pub const MIN_MM: f32 = 10.0;
 /// saved more often and stays small).
 const LIBRARY_KEY: &str = "images";
 const FONTS_KEY: &str = "fonts";
+const PROFILES_KEY: &str = "profiles";
 /// Family, bold, italic, weight and width (as bits) of the loaded font.
 type FontKey = (String, bool, bool, u32, u32);
 /// Length of the frame-gallery thumbnails, dots.
@@ -248,6 +259,11 @@ pub struct App {
     view_key: String,
     /// Typing straight into the label (phones then show just the label).
     editing: bool,
+    /// Saved settings by name, the one in use, and the name being typed.
+    pub profiles: Vec<Profile>,
+    pub active_profile: Option<String>,
+    pub profile_name: String,
+    pub profile_entry: bool,
     addr: String,
     density: u8,
     copies: u32,
@@ -318,6 +334,7 @@ impl App {
         };
         let library: Library = cc.storage.and_then(|s| eframe::get_value(s, LIBRARY_KEY)).unwrap_or_default();
         let user_fonts: Vec<library::UserFont> = cc.storage.and_then(|s| eframe::get_value(s, FONTS_KEY)).unwrap_or_default();
+        let profiles: Vec<Profile> = cc.storage.and_then(|s| eframe::get_value(s, PROFILES_KEY)).unwrap_or_default();
         let mut fonts = fonts;
         for f in &user_fonts {
             if let Some(data) = f.data() {
@@ -365,6 +382,10 @@ impl App {
             zoom: 1.0,
             view_key: String::new(),
             editing: false,
+            profiles,
+            active_profile: None,
+            profile_name: String::new(),
+            profile_entry: false,
             addr,
             density: saved.density.clamp(1, 7),
             copies: saved.copies.clamp(1, 99),
@@ -618,6 +639,48 @@ impl App {
         }
         self.design.family = family;
         self.font_thumbs_key.clear();
+    }
+
+    /// Save the current settings as profile `name` (replacing one of that name).
+    pub fn save_profile(&mut self, name: &str) {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        let mut design = self.design.clone();
+        let last = design.label.text.lines().next().unwrap_or("").trim().to_string();
+        design.label.text.clear();
+        let p = Profile { name: name.clone(), design, last };
+        match self.profiles.iter_mut().find(|p| p.name == name) {
+            Some(old) => *old = p,
+            None => self.profiles.push(p),
+        }
+        self.active_profile = Some(name.clone());
+        self.message = Some((format!("Profil „{name}“ gespeichert."), false));
+    }
+
+    /// Load profile `name` with an empty label, ready to type.
+    pub fn load_profile(&mut self, name: &str) {
+        if let Some(p) = self.profiles.iter().find(|p| p.name == name) {
+            self.design = p.design.clone();
+            self.design.label.text.clear();
+            self.active_profile = Some(name.to_string());
+            self.profile_entry = false;
+        }
+    }
+
+    /// Keep the active profile's "last text" up to date.
+    fn note_profile_text(&mut self) {
+        let Some(name) = &self.active_profile else { return };
+        let t = self.design.label.text.lines().next().unwrap_or("").trim();
+        if t.is_empty() {
+            return;
+        }
+        if let Some(p) = self.profiles.iter_mut().find(|p| &p.name == name)
+            && p.last != t
+        {
+            p.last = t.to_string();
+        }
     }
 
     /// Forget the user's font file `name` (it stays usable until restart).
@@ -1179,6 +1242,7 @@ pub fn page_image(page: &Page) -> ColorImage {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         keyboard::begin_frame(ctx);
+        self.note_profile_text();
         self.poll(ctx);
         self.update_page(ctx);
 
@@ -1262,5 +1326,6 @@ impl eframe::App for App {
         eframe::set_value(storage, eframe::APP_KEY, &saved);
         eframe::set_value(storage, LIBRARY_KEY, &self.library);
         eframe::set_value(storage, FONTS_KEY, &self.user_fonts);
+        eframe::set_value(storage, PROFILES_KEY, &self.profiles);
     }
 }

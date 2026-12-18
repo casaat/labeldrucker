@@ -17,7 +17,8 @@ impl App {
         }
         // No zoom control: the label always fits the width by itself.
         self.zoom = 1.0;
-        // Font (and width/weight) first, then the label, then text and settings.
+        // Profiles, font (and width/weight), then the label, then text and settings.
+        self.profiles_block(ui);
         self.font_block(ui);
         // The label, then right under it the text and its most used settings.
         let avail = egui::vec2(ui.available_width(), if self.narrow { 125.0 } else { (ui.available_height() - 230.0).clamp(150.0, 320.0) });
