@@ -24,7 +24,6 @@ macro_rules! extra {
     };
 }
 extra! {
-    "Archivo" => "Archivo.ttf",
     "Roboto Condensed" => "RobotoCondensed.ttf",
     "Barlow Condensed" => "BarlowCondensed-Regular.ttf",
     "Barlow Condensed" => "BarlowCondensed-SemiBold.ttf",
@@ -236,27 +235,4 @@ pub fn decode_gray_png(bytes: &[u8]) -> Result<Picture, String> {
     let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).map_err(|e| e.to_string())?.to_luma8();
     let (w, h) = img.dimensions();
     Ok(Picture { width: w as usize, height: h as usize, gray: img.into_raw(), threshold: 128, dither: false })
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests {
-    use super::*;
-
-    /// Archivo is offered under that name and really changes its width and weight.
-    #[test]
-    fn archivo_is_adjustable() {
-        let fonts = Fonts::system();
-        assert!(fonts.has("Archivo"));
-        let ink = |wght, wdth| {
-            let f = fonts.load_with("Archivo", false, false, wght, wdth).unwrap();
-            let gray = text::render(&f, "Nebenkosten", 2000, 60, Some(60.0));
-            let cols = (0..2000).filter(|x| (0..60).any(|y| gray[y * 2000 + x] < 128)).count();
-            (cols, gray.iter().filter(|g| **g < 128).count())
-        };
-        let (narrow, normal, wide) = (ink(400.0, 62.0), ink(400.0, 100.0), ink(400.0, 125.0));
-        assert!(narrow.0 < normal.0 && normal.0 < wide.0, "{narrow:?} {normal:?} {wide:?}");
-        assert!(ink(100.0, 100.0).1 < normal.1 && normal.1 < ink(900.0, 100.0).1);
-        // No weight chosen = regular, although the file's own default is 600.
-        assert_eq!(ink(0.0, 100.0), normal);
-    }
 }
