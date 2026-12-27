@@ -253,7 +253,10 @@ impl App {
                 let Some(a) = axes.iter().find(|a| &a.tag == tag) else { continue };
                 any = true;
                 let v = if tag == b"wdth" { &mut d.stretch } else { &mut d.weight };
-                let cur = if *v > 0.0 { *v } else { a.default_value };
+                // Without a chosen weight the font is loaded as 400 or 700 (see
+                // `Fonts::load_plain`), whatever the axis' own default is.
+                let own = if tag == b"wght" { if d.bold { 700.0 } else { 400.0 } } else { a.default_value };
+                let cur = if *v > 0.0 { *v } else { f32::clamp(own, a.min_value, a.max_value) };
                 let step = if tag == b"wdth" { 5.0 } else { 50.0 };
                 ui.label(RichText::new(name).strong()).on_hover_text(tip);
                 if ui.add_enabled(cur > a.min_value + 0.01, egui::Button::new(I_MINUS)).clicked() {
