@@ -32,6 +32,44 @@
     <div id="problem"></div>
   </div>
 </div>
+<script>
+  // iPhone keyboard: iOS scrolls the page to the field being typed into, which
+  // pushed the label out of view. The label's invisible field (data-pin) is
+  // therefore moved to the top *before* it gets the focus, and if the page
+  // was scrolled all the same, it is scrolled back.
+  (() => {
+    const pinned = (el) => el instanceof HTMLElement && el.hasAttribute("data-pin");
+    let start = null;
+    document.addEventListener("touchstart", (e) => {
+      const t = e.touches[0];
+      start = pinned(e.target) && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+    }, { capture: true, passive: true });
+    document.addEventListener("touchend", (e) => {
+      const el = e.target, t = e.changedTouches[0], s = start;
+      start = null;
+      // Only a tap, no swipe.
+      if (!s || !pinned(el) || Math.hypot(t.clientX - s.x, t.clientY - s.y) > 10) return;
+      e.preventDefault();
+      Object.assign(el.style, { position: "fixed", left: "0px", top: "0px", width: "100px", height: "20px", pointerEvents: "none" });
+      el.focus({ preventScroll: true });
+    }, { capture: true, passive: false });
+
+    const vv = window.visualViewport;
+    const home = () => {
+      const a = document.activeElement;
+      // Other text fields may need the scrolling: leave them alone.
+      if ((a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) && !pinned(a)) return;
+      if (window.scrollY || document.body.scrollTop || vv?.offsetTop) {
+        window.scrollTo(0, 0);
+        document.body.scrollTop = 0;
+      }
+    };
+    const soon = () => [0, 100, 300, 600].forEach((ms) => setTimeout(home, ms));
+    document.addEventListener("focusin", soon);
+    document.addEventListener("focusout", soon);
+    vv?.addEventListener("resize", soon);
+  })();
+</script>
 <script type="module">
   const problem = (html) => {
     const p = document.getElementById("problem");

@@ -84,6 +84,20 @@ mod web {
         static USED: RefCell<HashSet<&'static str>> = RefCell::new(HashSet::new());
     }
 
+    /// Where the label's field sits while it has the keyboard: at the very top.
+    /// iPhones scroll the page until the field being typed into is well above
+    /// the keyboard; over the label that pushed the label itself out of view.
+    /// Touches go through it to the app. Same values as in `web/index.html`.
+    const PINNED: [(&str, &str); 7] = [
+        ("position", "fixed"),
+        ("left", "0px"),
+        ("top", "0px"),
+        ("width", "100px"),
+        ("height", "20px"),
+        ("pointer-events", "none"),
+        ("display", "block"),
+    ];
+
     pub fn touch_device() -> bool {
         TOUCH.with(|t| {
             let v = t.get().unwrap_or_else(|| web_sys::window().is_some_and(|w| w.navigator().max_touch_points() > 0));
@@ -246,6 +260,9 @@ mod web {
                     ] {
                         let _ = s.set_property(k, v);
                     }
+                    // `web/index.html` moves it to the top of the page before
+                    // it gets the keyboard, see `PINNED`.
+                    let _ = field.el.set_attribute("data-pin", "");
                     field.style_key = "direct".to_string();
                     f.insert(key, field);
                 }
@@ -281,6 +298,14 @@ mod web {
             let b = canvas.get_bounding_client_rect();
             let scale = b.width() as f32 / ctx.screen_rect().width().max(1.0);
             let s = field.el.style();
+            if focused {
+                for (k, v) in PINNED {
+                    let _ = s.set_property(k, v);
+                }
+                return;
+            }
+            let _ = s.set_property("position", "absolute");
+            let _ = s.set_property("pointer-events", "auto");
             let _ = s.set_property("left", &format!("{}px", b.left() as f32 + shown.left() * scale));
             let _ = s.set_property("top", &format!("{}px", b.top() as f32 + shown.top() * scale));
             let _ = s.set_property("width", &format!("{}px", shown.width().max(24.0) * scale));
